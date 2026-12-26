@@ -1,0 +1,156 @@
+import type { Tile } from '../tiles/tiles';
+import { fullDeck, shuffle, sortTiles, mulberry32 } from '../tiles/tiles';
+import type { MeldSet } from '../rules/decompose';
+import type { RuleSet } from '../rules/ruleset';
+import { DEFAULT_RULES } from '../rules/ruleset';
+
+export type ActionType = 'chi' | 'pon' | 'kan' | 'ankan' | 'shouminkan' | 'bu' | 'ron' | 'zimo' | 'discard' | 'pass';
+
+export interface Action {
+  type: ActionType;
+  /** 副露用到的牌（被吃/碰/杠的那张来自他人手牌） */
+  tile?: Tile;
+  /** 吃时选用的组合 */
+  combo?: Tile[];
+  /** 副露后手中的暗牌 */
+  fromHand?: Tile[];
+  seat: number;
+}
+
+export interface Meld {
+  type: 'chi' | 'pon' | 'kan';
+  tiles: Tile[];
+  /** 暗杠标记 */
+  concealed?: boolean;
+  /** 补杠（加杠）标记 */
+  added?: boolean;
+  from: number;
+}
+
+export interface PlayerState {
+  seat: number;
+  hand: Tile[];
+  melds: Meld[];
+  /** 手牌中被杠走的牌（记录用） */
+  discarded: Tile[];
+  score: number;
+  isDealer: boolean;
+}
+
+export type Phase =
+  | 'dealing' | 'draw' | 'discard' | 'meldCall' | 'kanRob' | 'win'
+  | 'roundEnd' | 'gameEnd';
+
+export interface GameEvent {
+  type: string;
+  seat?: number;
+  tile?: Tile;
+  data?: any;
+  message: string;
+}
+
+export interface GameState {
+  rules: RuleSet;
+  players: PlayerState[];
+  wall: Tile[];
+  wallIndex: number;
+  phase: Phase;
+  turn: number;
+  dealer: number;
+  roundWind: number;
+  /** 当前待处理的牌（他人打出的牌） */
+  pendingDiscard?: { tile: Tile; from: number };
+  /** 本轮可响应吃/碰/杠/胡的玩家及动作 */
+  calls: Map<number, Action[]>;
+  /** 已经放弃（pass）过本轮的牌 → 严档锁定 */
+  passed: Map<number, Set<Tile>>;
+  lastDrawTile?: Tile;
+  afterKan: boolean;
+  robKanCandidate?: { seat: number; tile: Tile };
+  events: GameEvent[];
+  roundNumber: number;
+  dealerRepeat: boolean;
+  seed?: number;
+}
+
+export function createGame(rules: RuleSet = DEFAULT_RULES, seed?: number): GameState {
+  const rng = seed !== undefined ? mulberry32(seed) : Math.random;
+  const wall = shuffle(fullDeck(), rng);
+  const players: PlayerState[] = [0, 1, 2, 3].map((seat) => ({
+    seat,
+    hand: [],
+    melds: [],
+    discarded: [],
+    score: 0,
+    isDealer: seat === 0,
+  }));
+  const state: GameState = {
+    rules,
+    players,
+    wall,
+    wallIndex: 0,
+    phase: 'dealing',
+    turn: 0,
+    dealer: 0,
+    roundWind: 0,
+    calls: new Map(),
+    passed: new Map(),
+    events: [],
+    roundNumber: 1,
+    dealerRepeat: false,
+    afterKan: false,
+    seed,
+  };
+  return state;
+}
+
+export function deal(state: GameState): void {
+  for (let i = 0; i < 13; i++) {
+    for (let round = 0; round < 4; round++) {
+      const seat = (state.dealer + round) % 4;
+      const t = state.wall[state.wallIndex++];
+      state.players[seat].hand.push(t);
+    }
+  }
+  // 庄家 14 张
+  state.players[state.dealer].hand.push(state.wall[state.wallIndex++]);
+  for (const p of state.players) p.hand = sortTiles(p.hand);
+  state.phase = 'draw';
+  state.turn = state.dealer;
+  logEvent(state, 'deal', { data: { dealer: state.dealer }, message: `发牌完成，庄家：${state.dealer}号位` });
+}
+
+export function logEvent(state: GameState, type: string, opts: { seat?: number; tile?: Tile; data?: any; message: string }): void {
+  state.events.push({ type, seat: opts.seat, tile: opts.tile, data: opts.data, message: opts.message });
+}
+
+export function drawTile(state: GameState, seat: number): Tile | undefined {
+  if (state.wallIndex >= state.wall.length) return undefined;
+  const t = state.wall[state.wallIndex++];
+  const p = state.players[seat];
+  p.hand.push(t);
+  p.hand = sortTiles(p.hand);
+  state.lastDrawTile = t;
+  state.turn = seat;
+  state.phase = 'discard';
+  state.afterKan = false;
+  return t;
+}
+
+export function discardTile(state: GameState, seat: number, tile: Tile): boolean {
+  const p = state.players[seat];
+  // 严档：pass 过该牌则锁定不可打
+  const locked = state.passed.get(seat);
+  if (state.rules.lockAfterPass && locked && locked.has(tile)) return false;
+  const idx = p.hand.indexOf(tile);
+  if (idx < 0) return false;
+  p.hand.splice(idx, 1);
+  p.hand = sortTiles(p.hand);
+  p.discarded.push(tile);
+  state.pendingDiscard = { tile, from: seat };
+  state.calls = new Map();
+  state.passed = new Map();
+  state.phase = 'meldCall';
+  logEvent(state, 'discard', { seat, tile, message: `${seat}号位打出 ${tile}` });
+  return true;
+}

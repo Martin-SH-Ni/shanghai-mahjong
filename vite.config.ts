@@ -2,14 +2,6 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   base: './',
-  build: {
-    target: 'es2022',
-    outDir: 'dist',
-    assetsDir: 'assets',
-  },
-  test: {
-    globals: true,
-    environment: 'node',
-    include: ['tests/**/*.test.ts'],
-  },
+  server: { host: '0.0.0.0', port: 5188 },
+  build: { outDir: 'dist', target: 'es2020' },
 });
