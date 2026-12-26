@@ -1,73 +1,113 @@
-import { TILE_KINDS } from './tilemap';
-
-export interface MeldBonus {
-  chi: number;
-  pon: number;
-  kan: number;
-  concealedKan: number;
-}
-
-export interface Scoring {
-  /** 底分 */
-  base: number;
-  /** 番数封顶 */
-  cap: number;
-  /** 连庄每圈额外倍数 */
-  dealerMultiplier: number;
-}
+/** 规则集：全部可变项集中配置，引擎只读配置。 */
+export type RonMode = 'one' | 'two' | 'all';
 
 export interface RuleSet {
-  /** 是否必须吃碰（敲麻为 true） */
+  id: string;
+  name: string;
+  /** 有吃/碰是否强制（严档） */
   mustMeld: boolean;
-  /** 允许自摸 */
-  allowSelfDraw: boolean;
-  /** 允许荣和（点炮） */
-  allowRon: boolean;
-  /** 和牌最低番数 */
+  /** 最低和牌番数，0 = 平胡可和 */
   minFanToWin: number;
-  /** 番数封顶 */
+  /** 番数封顶，99 = 不封顶 */
   maxFan: number;
-  /** 只能吃上家 */
-  chiFromUpperOnly: boolean;
-  /** 红中能否吃 */
-  canChiRedDragon: boolean;
-  /** 红中能否碰 */
-  canPonRedDragon: boolean;
-  /** 允许七对子 */
-  allowSevenPairs: boolean;
-  /** 允许十三幺 */
-  allowThirteenOrphans: boolean;
-  /** 允许抢杠 */
-  allowKanRob: boolean;
-  /** 允许杠上开花 */
-  allowKanFlower: boolean;
-  meldBonus: MeldBonus;
-  scoring: Scoring;
-  /** 红中特殊处理 */
+  allowSelfDraw: boolean;
+  allowRon: boolean;
+  /** one=一炮一吃(点炮者赔双倍) / two=一炮两吃 / all=点炮包三家 */
+  ronMode: RonMode;
   specialTiles: { redDragon: 'chi' | 'pon' | 'none' };
+  meldBonus: { chi: number; pon: number; kan: number; concealedKan: number };
+  scoring: { base: number; cap: number; dealerMultiplier: number };
+  /** 番型 -> 番数 */
+  yakuFan: Record<string, number>;
+  /** 庄家连庄（黄庄）最低番数 */
+  dealerRepeatMinFan: number;
+  /** 庄家赔付是否加倍 */
+  dealerBonusEnabled: boolean;
+  /** 放弃吃碰后，相关牌锁定不可打出（严档） */
+  lockAfterPass: boolean;
 }
 
-export const DEFAULT_RULESET: RuleSet = {
-  mustMeld: true,
-  allowSelfDraw: true,
-  allowRon: true,
-  minFanToWin: 1,
-  maxFan: 16,
-  chiFromUpperOnly: true,
-  canChiRedDragon: false,
-  canPonRedDragon: true,
-  allowSevenPairs: true,
-  allowThirteenOrphans: true,
-  allowKanRob: true,
-  allowKanFlower: true,
-  meldBonus: { chi: 0, pon: 0, kan: 1, concealedKan: 2 },
-  scoring: { base: 2, cap: 16, dealerMultiplier: 1 },
-  specialTiles: { redDragon: 'pon' },
+export const DEFAULT_YAKU_FAN: Record<string, number> = {
+  pinghu: 0,
+  qidui: 1,
+  shisanyao: 8,
+  quanbukao: 1,
+  pengpenghu: 2,
+  qingyise: 4,
+  hunyise: 2,
+  duanyaojiu: 1,
+  quandaoyao: 2,
+  sancesabugao: 3,
+  yisesanbugao: 6,
+  huntuolou: 2,
+  ziyise: 8,
+  qixingguiwei: 8,
+  zimo: 1,
+  gangshangkaihua: 1,
+  qiangganghu: 1,
+  haidilaoyue: 1,
+  miaoshouhuichun: 1,
+  menqianqing: 0,
 };
 
-/** 十三幺需要的 13 种幺九牌索引 */
-export const ORPHAN_INDICES: number[] = [
-  0, 8, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33,
-];
+export const YAKU_NAMES: Record<string, string> = {
+  pinghu: '平胡',
+  qidui: '七对子',
+  shisanyao: '十三幺',
+  quanbukao: '全不靠',
+  pengpenghu: '碰碰胡',
+  qingyise: '清一色',
+  hunyise: '混一色',
+  duanyaojiu: '断幺九',
+  quandaoyao: '全带幺',
+  sancesabugao: '三色三步高',
+  yisesanbugao: '一色三步高',
+  huntuolou: '混老头',
+  ziyise: '字一色',
+  qixingguiwei: '七星归位',
+  zimo: '自摸',
+  gangshangkaihua: '杠上开花',
+  qiangganghu: '抢杠胡',
+  haidilaoyue: '海底捞月',
+  miaoshouhuichun: '妙手回春',
+  menqianqing: '门前清',
+};
 
-export { TILE_KINDS };
+export const DEFAULT_RULES: RuleSet = {
+  id: 'default',
+  name: '默认档',
+  mustMeld: false,
+  minFanToWin: 0,
+  maxFan: 99,
+  allowSelfDraw: true,
+  allowRon: true,
+  ronMode: 'two',
+  specialTiles: { redDragon: 'none' },
+  meldBonus: { chi: 0, pon: 0, kan: 1, concealedKan: 2 },
+  scoring: { base: 1, cap: 8, dealerMultiplier: 1.5 },
+  yakuFan: { ...DEFAULT_YAKU_FAN },
+  dealerRepeatMinFan: 3,
+  dealerBonusEnabled: false,
+  lockAfterPass: true,
+};
+
+export const RELAXED_RULES: RuleSet = {
+  ...DEFAULT_RULES,
+  id: 'relaxed',
+  name: '宽松档',
+  ronMode: 'one',
+  minFanToWin: 0,
+};
+
+export const STRICT_RULES: RuleSet = {
+  ...DEFAULT_RULES,
+  id: 'strict',
+  name: '严档',
+  mustMeld: true,
+  minFanToWin: 1,
+  maxFan: 8,
+  ronMode: 'all',
+  dealerBonusEnabled: true,
+};
+
+export const RULE_PRESETS: RuleSet[] = [RELAXED_RULES, DEFAULT_RULES, STRICT_RULES];

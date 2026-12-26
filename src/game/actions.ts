@@ -14,7 +14,7 @@ export function generateCalls(state: GameState, seat: number): Action[] {
   if (pend.from === (seat + 3) % 4 && !isHonor(t)) {
     const r = rankOf(t);
     const s = suitOf(t);
-    if (r >= 2 && r <= 8) {
+    if (s !== 'z' && r >= 2 && r <= 8) {
       const combos: Tile[][] = [
         [tileOf(s, r - 2), tileOf(s, r - 1), t],
         [tileOf(s, r - 1), t, tileOf(s, r + 1)],

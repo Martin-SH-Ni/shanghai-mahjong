@@ -3,11 +3,7 @@ import { chooseDiscard, chooseCall } from './discard';
 
 /** AI 决策：返回一个动作或在需要等待时返回 null */
 export function aiDecide(state: GameState, seat: number): Action | null {
-  if (state.phase === 'meldCall') {
-    const calls = state.legalCallsFor ? state.legalCallsFor(seat) : [];
-    void calls;
-  }
-  return null;
+  return aiTurn(state, seat, []);
 }
 
 /** 简易 AI 玩家：给定状态返回该座位应执行的动作 */
