@@ -1,8 +1,8 @@
+import { describe, it, expect } from 'vitest';
 import { isQiduiShape, isShisanyaoShape, isQuanbukaoShape } from '../src/rules/yaku';
 
 describe('牌型判定的边界正确性', () => {
   it('4 张相同牌 + 5 组对子 不应被判为七对子', () => {
-    // m1 4 张 + m2m3m4m5m6 各 2 张 = 4 + 10 = 14 张
     const hand = ['m1', 'm1', 'm1', 'm1', 'm2', 'm2', 'm3', 'm3', 'm4', 'm4', 'm5', 'm5', 'm6', 'm6'];
     expect(isQiduiShape(hand)).toBe(false);
   });
@@ -12,7 +12,7 @@ describe('牌型判定的边界正确性', () => {
     expect(isQiduiShape(hand)).toBe(true);
   });
 
-  it('4 张相同牌 + 4 组对子 + 1 张单 不应被判为七对子', () => {
+  it('4 张相同 + 4 组对子 + 1 张单 不应被判为七对子', () => {
     const hand = ['m1', 'm1', 'm1', 'm1', 'm2', 'm2', 'm3', 'm3', 'p1', 'p1', 'p2', 'p2', 's1', 'z1'];
     expect(isQiduiShape(hand)).toBe(false);
   });

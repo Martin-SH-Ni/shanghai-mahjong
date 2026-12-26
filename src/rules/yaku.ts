@@ -43,9 +43,10 @@ export function isShisanyaoShape(tiles: Tile[]): boolean {
 export function isQiduiShape(tiles: Tile[]): boolean {
   if (tiles.length !== 14) return false;
   const c = countTiles(tiles);
-  let pairCount = 0;
-  for (const [, n] of c) pairCount += Math.floor(n / 2);
-  return pairCount === 7;
+  // 必须是 7 种不同牌各成对：出现 4 张的牌既不是对子也不构成七对子
+  if (c.size !== 7) return false;
+  for (const [, n] of c) if (n !== 2) return false;
+  return true;
 }
 
 /**
