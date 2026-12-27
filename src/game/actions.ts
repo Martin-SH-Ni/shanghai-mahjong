@@ -1,6 +1,7 @@
 import type { Tile } from '../tiles/tiles';
 import { countTiles, rankOf, suitOf, isHonor, isRedDragon } from '../tiles/tiles';
 import type { Action, GameState, PlayerState } from './state';
+import { enumerateDecompositions, tileFromId } from '../rules/decompose';
 
 /** 生成某玩家对「上家打出的牌」可执行的所有动作 */
 export function generateCalls(state: GameState, seat: number): Action[] {
@@ -115,4 +116,53 @@ export function legalDiscards(state: GameState, seat: number): Tile[] {
 
 export function playerHandSize(p: PlayerState): number {
   return p.hand.length + p.melds.length * 3;
+}
+
+/** 全部 34 种牌型（枚举「补一张」的候选牌用） */
+const ALL_TILE_TYPES: Tile[] = Array.from({ length: 34 }, (_, i) => tileFromId(i));
+
+/**
+ * 敲牌（Knock）判定：
+ * - 必须启用敲牌机制
+ * - 必须尚未敲过
+ * - 手牌必须是 13 张（尚未摸牌）
+ * - 若 knockRequiresReadyHand 为 true，必须已经听牌
+ *
+ * 听牌判定：13 张手牌 + 任意一张牌能凑成成型手牌。
+ * 注意：这里用 13 张去凑 14 张（补 1 张后必须用完 14 张且四面子一雀头），
+ * 所以判据是「存在某张牌使得 14 张能被 decompose 分解」。
+ */
+export function canKnock(state: GameState, seat: number): boolean {
+  if (!state.rules.allowKnock) return false;
+  const p = state.players[seat];
+  if (p.knocked) return false;
+  if (p.hand.length !== 13) return false;
+  if (!state.rules.knockRequiresReadyHand) return true;
+  return isReadyHand(p.hand, p.melds.length);
+}
+
+/** 手牌是否处于听牌状态（13 张暗牌 + 副露，能在补一张后成型） */
+export function isReadyHand(hand: Tile[], meldCount: number): boolean {
+  // 副露占用的面子数越多，需要的暗牌越少
+  const need = 4 - meldCount;
+  if (need < 0) return false;
+  // 暗牌数应为 need*3 + 1（13 - 3*副露数）
+  const expectLen = need * 3 + 1;
+  if (hand.length !== expectLen) return false;
+  // 枚举「补一张」的候选牌：补完共 need*3+2 张，必须能拆成 need 个面子 + 一个雀头
+  const counts = countTiles(hand);
+  for (const t of ALL_TILE_TYPES) {
+    if ((counts.get(t) || 0) >= 4) continue; // 已有 4 张的牌不可能再摸到
+    if (enumerateDecompositions(hand.concat([t]), meldCount).length > 0) return true;
+  }
+  return false;
+}
+
+/** 执行敲牌：锁定当前手牌快照 */
+export function executeKnock(state: GameState, seat: number): boolean {
+  if (!canKnock(state, seat)) return false;
+  const p = state.players[seat];
+  p.knocked = true;
+  p.lockedTiles = p.hand.slice();
+  return true;
 }
