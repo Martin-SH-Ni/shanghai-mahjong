@@ -1,5 +1,5 @@
 import type { Tile } from '../tiles/tiles';
-import { countTiles, rankOf, suitOf, isHonor } from '../tiles/tiles';
+import { countTiles, rankOf, suitOf, isHonor, isRedDragon } from '../tiles/tiles';
 import type { Action, GameState, PlayerState } from './state';
 
 /** 生成某玩家对「上家打出的牌」可执行的所有动作 */
@@ -15,11 +15,10 @@ export function generateCalls(state: GameState, seat: number): Action[] {
     const r = rankOf(t);
     const s = suitOf(t);
     if (s !== 'z' && r >= 2 && r <= 8) {
-      const combos: Tile[][] = [
-        [tileOf(s, r - 2), tileOf(s, r - 1), t],
-        [tileOf(s, r - 1), t, tileOf(s, r + 1)],
-        [t, tileOf(s, r + 1), tileOf(s, r + 2)],
-      ];
+      const combos: Tile[][] = [];
+      if (r >= 3) combos.push([tileOf(s, r - 2), tileOf(s, r - 1), t]);
+      combos.push([tileOf(s, r - 1), t, tileOf(s, r + 1)]);
+      if (r <= 7) combos.push([t, tileOf(s, r + 1), tileOf(s, r + 2)]);
       for (const combo of combos) {
         const need = combo.filter((x) => x !== t);
         if (hasAll(p.hand, need)) {
@@ -32,7 +31,8 @@ export function generateCalls(state: GameState, seat: number): Action[] {
   // 碰 / 明杠：任意家
   const c = countTiles(p.hand);
   const n = c.get(t) || 0;
-  if (n >= 2) {
+  const canPon = !isRedDragon(t) || state.rules.specialTiles.redDragon !== 'none';
+  if (n >= 2 && canPon) {
     out.push({ type: 'pon', tile: t, seat });
     if (n >= 3) {
       out.push({ type: 'shouminkan', tile: t, seat });
@@ -91,18 +91,26 @@ export function isLocked(state: GameState, seat: number, tile: Tile): boolean {
   return !!s && s.has(tile);
 }
 
+/** 敲麻核心：mustMeld 档下只要存在吃/碰/杠选项就必须鸣牌 */
+export function mustMeldNow(state: GameState, actions: Action[]): boolean {
+  if (!state.rules.mustMeld) return false;
+  return actions.some((a) => a.type === 'chi' || a.type === 'pon' || a.type === 'shouminkan');
+}
+
 /** 计算某玩家的合法弃牌列表（考虑严档锁定） */
 export function legalDiscards(state: GameState, seat: number): Tile[] {
   const p = state.players[seat];
   const seen = new Set<Tile>();
+  const all: Tile[] = [];
   const out: Tile[] = [];
   for (const t of p.hand) {
     if (seen.has(t)) continue;
     seen.add(t);
+    all.push(t);
     if (isLocked(state, seat, t)) continue;
     out.push(t);
   }
-  return out;
+  return out.length > 0 ? out : all;
 }
 
 export function playerHandSize(p: PlayerState): number {

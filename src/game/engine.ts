@@ -2,7 +2,7 @@ import type { Tile } from '../tiles/tiles';
 import { sortTiles, countTiles } from '../tiles/tiles';
 import type { GameState, Action, Meld } from './state';
 import { createGame, deal, drawTile, discardTile, logEvent } from './state';
-import { generateCalls, generateSelfActions, legalDiscards } from './actions';
+import { generateCalls, generateSelfActions, legalDiscards, mustMeldNow } from './actions';
 import { evaluateWin } from '../rules/yaku';
 import { settle, type ScoreResult } from '../rules/scoring';
 import type { MeldSet } from '../rules/decompose';
@@ -42,8 +42,13 @@ export class Game {
     // 只有真正能和牌时才提供 ron / 自摸动作
     return calls.filter((a) => {
       if (a.type !== 'ron') return true;
-      return this.canWin(seat, false) !== null;
+      return this.canWin(seat, false);
     });
+  }
+
+  /** 敲麻：mustMeld 档下该座位此刻是否有必须响应的吃/碰/杠 */
+  mustMeld(seat: number): boolean {
+    return mustMeldNow(this.state, generateCalls(this.state, seat));
   }
 
   /** 非破坏性和牌判定：不写日志、不改状态 */
@@ -54,7 +59,7 @@ export class Game {
       type: m.type === 'chi' ? 'chi' : m.type === 'pon' ? 'pon' : 'kan',
       tiles: m.tiles,
     }));
-    const isLast = st.wallIndex >= st.wall.length;
+    const isLast = st.wallIndex >= st.wallEnd;
     const res = evaluateWin(p.hand, melds, {
       selfDraw,
       afterKan: selfDraw && st.afterKan,
@@ -65,7 +70,12 @@ export class Game {
     return res.win && res.totalFan >= st.rules.minFanToWin;
   }
 
-  legalSelfActions(seat: number): Action[] { return generateSelfActions(this.state, seat); }
+  legalSelfActions(seat: number): Action[] {
+    return generateSelfActions(this.state, seat).filter((a) => {
+      if (a.type !== 'zimo') return true;
+      return this.canWin(seat, true);
+    });
+  }
 
   legalDiscards(seat: number): Tile[] { return legalDiscards(this.state, seat); }
 
@@ -95,6 +105,7 @@ export class Game {
         return null;
       }
       case 'pass': {
+        if (this.mustMeld(seat)) return null;
         const pend = st.pendingDiscard;
         if (pend) {
           if (!st.passed.has(seat)) st.passed.set(seat, new Set());
@@ -199,7 +210,7 @@ export class Game {
       type: m.type === 'chi' ? 'chi' : m.type === 'pon' ? 'pon' : 'kan',
       tiles: m.tiles,
     }));
-    const isLast = st.wallIndex >= st.wall.length;
+    const isLast = st.wallIndex >= st.wallEnd;
     const res = evaluateWin(p.hand, melds, {
       selfDraw,
       afterKan: selfDraw && st.afterKan,

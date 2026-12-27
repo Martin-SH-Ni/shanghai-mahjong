@@ -2,6 +2,7 @@ import type { Tile } from '../tiles/tiles';
 import { isHonor, isTerminal, rankOf, suitOf, countTiles, HONOR_TILES } from '../tiles/tiles';
 import { enumerateDecompositions, type MeldSet, type Decomposition } from './decompose';
 import type { RuleSet } from './ruleset';
+import { YAKU_NAMES } from './ruleset';
 
 export interface WinContext {
   selfDraw: boolean;
@@ -130,7 +131,7 @@ function stepGao(sets: MeldSet[]): { sancesa: boolean; yise: boolean } {
 function add(y: YakuResult[], key: string, rules: RuleSet): void {
   const fan = rules.yakuFan[key];
   if (fan === undefined) return;
-  y.push({ key, name: '', fan });
+  y.push({ key, name: YAKU_NAMES[key] ?? '', fan });
 }
 
 export function evaluateWin(

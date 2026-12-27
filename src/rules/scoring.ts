@@ -43,9 +43,10 @@ export function settle(
 
   if (selfDraw) {
     const dealerBonus = rules.dealerBonusEnabled && winSeats.includes(dealerSeat);
+    const mult = dealerBonus ? rules.scoring.dealerMultiplier : 1;
     for (let s = 0; s < seats; s++) {
       if (winSeats.includes(s)) continue;
-      entries[s].delta -= unit * (dealerBonus ? 2 : 1);
+      entries[s].delta -= unit * mult;
     }
     const total = entries.filter((e) => e.delta < 0).reduce((a, b) => a + b.delta, 0);
     for (const w of winSeats) entries[w].delta += -total / winSeats.length;

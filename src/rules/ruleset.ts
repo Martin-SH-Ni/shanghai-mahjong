@@ -47,7 +47,6 @@ export const DEFAULT_YAKU_FAN: Record<string, number> = {
   qiangganghu: 1,
   haidilaoyue: 1,
   miaoshouhuichun: 1,
-  menqianqing: 0,
 };
 
 export const YAKU_NAMES: Record<string, string> = {
@@ -70,7 +69,6 @@ export const YAKU_NAMES: Record<string, string> = {
   qiangganghu: '抢杠胡',
   haidilaoyue: '海底捞月',
   miaoshouhuichun: '妙手回春',
-  menqianqing: '门前清',
 };
 
 export const DEFAULT_RULES: RuleSet = {
@@ -82,11 +80,11 @@ export const DEFAULT_RULES: RuleSet = {
   allowSelfDraw: true,
   allowRon: true,
   ronMode: 'two',
-  specialTiles: { redDragon: 'none' },
+  specialTiles: { redDragon: 'pon' },
   meldBonus: { chi: 0, pon: 0, kan: 1, concealedKan: 2 },
-  scoring: { base: 1, cap: 8, dealerMultiplier: 1.5 },
+  scoring: { base: 1, cap: 8, dealerMultiplier: 2 },
   yakuFan: { ...DEFAULT_YAKU_FAN },
-  dealerRepeatMinFan: 3,
+  dealerRepeatMinFan: 0,
   dealerBonusEnabled: false,
   lockAfterPass: true,
 };
@@ -108,6 +106,7 @@ export const STRICT_RULES: RuleSet = {
   maxFan: 8,
   ronMode: 'all',
   dealerBonusEnabled: true,
+  yakuFan: { ...DEFAULT_YAKU_FAN, pinghu: 1 },
 };
 
 export const RULE_PRESETS: RuleSet[] = [RELAXED_RULES, DEFAULT_RULES, STRICT_RULES];

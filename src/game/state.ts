@@ -54,6 +54,7 @@ export interface GameState {
   players: PlayerState[];
   wall: Tile[];
   wallIndex: number;
+  wallEnd: number;
   phase: Phase;
   turn: number;
   dealer: number;
@@ -89,6 +90,7 @@ export function createGame(rules: RuleSet = DEFAULT_RULES, seed?: number): GameS
     players,
     wall,
     wallIndex: 0,
+    wallEnd: wall.length,
     phase: 'dealing',
     turn: 0,
     dealer: 0,
@@ -125,15 +127,14 @@ export function logEvent(state: GameState, type: string, opts: { seat?: number; 
 }
 
 export function drawTile(state: GameState, seat: number): Tile | undefined {
-  if (state.wallIndex >= state.wall.length) return undefined;
-  const t = state.wall[state.wallIndex++];
+  if (state.wallIndex >= state.wallEnd) return undefined;
+  const t = state.afterKan ? state.wall[--state.wallEnd] : state.wall[state.wallIndex++];
   const p = state.players[seat];
   p.hand.push(t);
   p.hand = sortTiles(p.hand);
   state.lastDrawTile = t;
   state.turn = seat;
   state.phase = 'discard';
-  state.afterKan = false;
   return t;
 }
 
@@ -149,7 +150,7 @@ export function discardTile(state: GameState, seat: number, tile: Tile): boolean
   p.discarded.push(tile);
   state.pendingDiscard = { tile, from: seat };
   state.calls = new Map();
-  state.passed = new Map();
+  state.afterKan = false;
   state.phase = 'meldCall';
   logEvent(state, 'discard', { seat, tile, message: `${seat}号位打出 ${tile}` });
   return true;
