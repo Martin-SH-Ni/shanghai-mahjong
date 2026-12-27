@@ -133,14 +133,12 @@ export class Game {
       for (const x of need) p.hand.splice(p.hand.indexOf(x), 1);
       meld = { type: 'chi', tiles: combo.slice(), from: pend.from };
       p.hand = sortTiles(p.hand);
-      p.melds.push(meld);
       logEvent(st, 'chi', { seat, tile: t, message: `${seat}号位吃 ${t}` });
     } else if (action.type === 'pon') {
       p.hand.splice(p.hand.indexOf(t), 1);
       p.hand.splice(p.hand.indexOf(t), 1);
       meld = { type: 'pon', tiles: [t, t, t], from: pend.from };
       p.hand = sortTiles(p.hand);
-      p.melds.push(meld);
       logEvent(st, 'pon', { seat, tile: t, message: `${seat}号位碰 ${t}` });
     } else if (action.type === 'shouminkan') {
       // 手中 3 张 + 他人打的第 4 张 → 明杠（无补张）
