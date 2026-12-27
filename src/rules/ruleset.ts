@@ -25,10 +25,17 @@ export interface RuleSet {
   dealerBonusEnabled: boolean;
   /** 放弃吃碰后，相关牌锁定不可打出（严档） */
   lockAfterPass: boolean;
+  /** 是否启用敲牌机制（敲麻核心玩法） */
+  allowKnock: boolean;
+  /** 是否要求「已听牌」才能敲 */
+  knockRequiresReadyHand: boolean;
+  /** 敲牌番数 */
+  knockFan: number;
 }
 
 export const DEFAULT_YAKU_FAN: Record<string, number> = {
   pinghu: 0,
+  qiaopai: 1,
   qidui: 1,
   shisanyao: 8,
   quanbukao: 1,
@@ -51,6 +58,7 @@ export const DEFAULT_YAKU_FAN: Record<string, number> = {
 
 export const YAKU_NAMES: Record<string, string> = {
   pinghu: '平胡',
+  qiaopai: '敲牌',
   qidui: '七对子',
   shisanyao: '十三幺',
   quanbukao: '全不靠',
@@ -87,6 +95,9 @@ export const DEFAULT_RULES: RuleSet = {
   dealerRepeatMinFan: 0,
   dealerBonusEnabled: false,
   lockAfterPass: true,
+  allowKnock: true,
+  knockRequiresReadyHand: true,
+  knockFan: 1,
 };
 
 export const RELAXED_RULES: RuleSet = {

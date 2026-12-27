@@ -35,6 +35,10 @@ export interface PlayerState {
   discarded: Tile[];
   score: number;
   isDealer: boolean;
+  /** 是否已敲牌（锁定手牌） */
+  knocked: boolean;
+  /** 敲牌后被锁定的牌集合 */
+  lockedTiles: Tile[];
 }
 
 export type Phase =
@@ -84,6 +88,8 @@ export function createGame(rules: RuleSet = DEFAULT_RULES, seed?: number): GameS
     discarded: [],
     score: 0,
     isDealer: seat === 0,
+    knocked: false,
+    lockedTiles: [],
   }));
   const state: GameState = {
     rules,
