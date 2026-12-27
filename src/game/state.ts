@@ -117,7 +117,8 @@ export function deal(state: GameState): void {
   // 庄家 14 张
   state.players[state.dealer].hand.push(state.wall[state.wallIndex++]);
   for (const p of state.players) p.hand = sortTiles(p.hand);
-  state.phase = 'draw';
+  // 庄家发到 14 张，可直接出牌；其他三家 13 张，需先摸牌
+  state.phase = 'discard';
   state.turn = state.dealer;
   logEvent(state, 'deal', { data: { dealer: state.dealer }, message: `发牌完成，庄家：${state.dealer}号位` });
 }

@@ -177,11 +177,10 @@ export class Game {
     if (meld) {
       p.melds.push(meld);
     }
-    // 吃完碰杠后轮到自己摸牌
+    // 吃完碰杠后手牌张数已正确，直接进入出牌阶段（不补牌）
     st.pendingDiscard = undefined;
-    st.phase = 'draw';
+    st.phase = 'discard';
     st.turn = seat;
-    this.drawFor(seat);
   }
 
   afterMeld(seat: number): void {
