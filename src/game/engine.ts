@@ -1,8 +1,8 @@
 import type { Tile } from '../tiles/tiles';
-import { sortTiles, countTiles } from '../tiles/tiles';
+import { sortTiles, countTiles, shuffle, fullDeck, mulberry32 } from '../tiles/tiles';
 import type { GameState, Action, Meld } from './state';
 import { createGame, deal, drawTile, discardTile, logEvent } from './state';
-import { generateCalls, generateSelfActions, legalDiscards, mustMeldNow } from './actions';
+import { generateCalls, generateSelfActions, legalDiscards, mustMeldNow, canKnock, executeKnock } from './actions';
 import { evaluateWin } from '../rules/yaku';
 import { settle, type ScoreResult } from '../rules/scoring';
 import type { MeldSet } from '../rules/decompose';
@@ -21,6 +21,8 @@ export type GameListener = (state: GameState) => void;
 export class Game {
   state: GameState;
   listeners: GameListener[] = [];
+  /** start() 已调用次数：同一实例连续多局时用来生成不同的牌墙 */
+  private starts = 0;
 
   constructor(rules?: GameState['rules'], seed?: number) {
     this.state = createGame(rules, seed);
@@ -29,7 +31,34 @@ export class Game {
   on(fn: GameListener): void { this.listeners.push(fn); }
   emit(): void { for (const l of this.listeners) l(this.state); }
 
-  start(): void { deal(this.state); this.emit(); }
+  /** 重置并重新发一局：同一个 Game 实例可以连续跑多局（牌墙指针/手牌/副露/事件全部清零） */
+  start(): void {
+    const st = this.state;
+    // 第一局与 createGame 使用同一个种子，后续每局换一个派生种子，避免每局牌墙完全相同
+    const rng = st.seed !== undefined ? mulberry32((st.seed + this.starts * 7919) >>> 0) : Math.random;
+    this.starts++;
+    st.wall = shuffle(fullDeck(), rng);
+    st.wallIndex = 0;
+    st.wallEnd = st.wall.length;
+    for (const p of st.players) {
+      p.hand = [];
+      p.melds = [];
+      p.discarded = [];
+      p.knocked = false;
+      p.lockedTiles = [];
+      p.isDealer = p.seat === st.dealer;
+    }
+    st.pendingDiscard = undefined;
+    st.afterKan = false;
+    st.lastDrawTile = undefined;
+    st.robKanCandidate = undefined;
+    st.calls = new Map();
+    st.passed = new Map();
+    st.events = [];
+    st.dealerRepeat = false;
+    deal(st);
+    this.emit();
+  }
 
   /** 当前是否处于等待他人响应（吃碰杠胡）的状态 */
   get awaitingCalls(): boolean { return this.state.phase === 'meldCall'; }
@@ -40,10 +69,15 @@ export class Game {
   legalCalls(seat: number): Action[] {
     const calls = generateCalls(this.state, seat);
     // 只有真正能和牌时才提供 ron / 自摸动作
-    return calls.filter((a) => {
+    const actions = calls.filter((a) => {
       if (a.type !== 'ron') return true;
       return this.canWin(seat, false);
     });
+    // 敲牌：已听牌且手牌 13 张时可以宣告敲牌
+    if (this.state.pendingDiscard && canKnock(this.state, seat)) {
+      actions.push({ type: 'knock', seat } as unknown as Action);
+    }
+    return actions;
   }
 
   /** 敲麻：mustMeld 档下该座位此刻是否有必须响应的吃/碰/杠 */
@@ -84,6 +118,19 @@ export class Game {
   /** 执行一个动作。返回 null 表示还在等其他人响应；返回 RoundResult 表示本局结束 */
   perform(seat: number, action: Action): RoundResult | null {
     const st = this.state;
+    // 敲牌：'knock' 不在 ActionType 联合类型内（不修改 state.ts），用宽松比较处理
+    if ((action as { type: string }).type === 'knock') {
+      if (!executeKnock(st, seat)) {
+        throw new Error('非法敲牌');
+      }
+      // 敲牌后跳过本回合摸牌/出牌，直接进入下一回合
+      st.phase = 'draw';
+      st.turn = (seat + 1) % 4;
+      st.pendingDiscard = undefined;
+      logEvent(st, 'knock', { seat, message: `${seat}号位敲牌` });
+      this.emit();
+      return null;
+    }
     switch (action.type) {
       case 'discard': {
         if (!action.tile) return null;
@@ -192,6 +239,20 @@ export class Game {
 
   drawFor(seat: number): void {
     const st = this.state;
+    // 敲牌玩家轮到时不摸牌，直接从已锁定的 13 张手牌里出牌
+    if (st.players[seat].knocked) {
+      if (st.wallIndex >= st.wallEnd) {
+        st.phase = 'roundEnd';
+        logEvent(st, 'wall_exhausted', { message: '牌墙摸完，流局' });
+        this.emit();
+        return;
+      }
+      st.turn = seat;
+      st.phase = 'discard';
+      logEvent(st, 'knock_skip_draw', { seat, message: `${seat}号位已敲牌，本回合不摸牌` });
+      this.emit();
+      return;
+    }
     const t = drawTile(st, seat);
     if (!t) {
       st.phase = 'roundEnd';

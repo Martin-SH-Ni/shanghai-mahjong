@@ -135,7 +135,11 @@ export function logEvent(state: GameState, type: string, opts: { seat?: number; 
 
 export function drawTile(state: GameState, seat: number): Tile | undefined {
   if (state.wallIndex >= state.wallEnd) return undefined;
-  const t = state.afterKan ? state.wall[--state.wallEnd] : state.wall[state.wallIndex++];
+  // 先取牌（不改动指针），牌墙取不到牌时直接返回，绝不把 undefined 推进手牌
+  const idx = state.afterKan ? state.wallEnd - 1 : state.wallIndex;
+  const t = state.wall[idx];
+  if (t === undefined) return undefined;
+  if (state.afterKan) state.wallEnd--; else state.wallIndex++;
   const p = state.players[seat];
   p.hand.push(t);
   p.hand = sortTiles(p.hand);
