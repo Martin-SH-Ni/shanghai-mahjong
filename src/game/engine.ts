@@ -60,7 +60,9 @@ export class Game {
       tiles: m.tiles,
     }));
     const isLast = st.wallIndex >= st.wallEnd;
-    const res = evaluateWin(p.hand, melds, {
+    // 荣和时把「被胡的那张牌」加入手牌
+    const hand = selfDraw ? p.hand : p.hand.concat(st.pendingDiscard ? [st.pendingDiscard.tile] : []);
+    const res = evaluateWin(hand, melds, {
       selfDraw,
       afterKan: selfDraw && st.afterKan,
       robKan: !selfDraw && st.robKanCandidate !== undefined,
@@ -211,7 +213,10 @@ export class Game {
       tiles: m.tiles,
     }));
     const isLast = st.wallIndex >= st.wallEnd;
-    const res = evaluateWin(p.hand, melds, {
+    // 荣和时把「被胡的那张牌」加入手牌
+    const winTile = tile ?? (st.pendingDiscard ? st.pendingDiscard.tile : undefined);
+    const hand = selfDraw ? p.hand : p.hand.concat(winTile ? [winTile] : []);
+    const res = evaluateWin(hand, melds, {
       selfDraw,
       afterKan: selfDraw && st.afterKan,
       robKan: !selfDraw && st.robKanCandidate !== undefined,
