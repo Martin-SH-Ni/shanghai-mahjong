@@ -1,77 +1,94 @@
 import type { Tile } from '../tiles/tiles';
-import { countTiles, isHonor, rankOf, suitOf } from '../tiles/tiles';
 import { tileId, ID_COUNT } from '../tiles/ids';
+import { enumerateDecompositions } from '../rules/decompose';
 
-/** 向听数（0 = 听牌，-1 = 已和） */
-export function shanten(tiles: Tile[]): number {
-  if (tiles.length === 14) {
-    // 已和牌
-    if (isWinningShape(tiles)) return -1;
-    tiles = tiles.slice(0, 13);
-  }
-  const counts = new Array<number>(ID_COUNT).fill(0);
-  for (const t of tiles) counts[tileId(t)]++;
+const memo = new Map<string, number>();
 
-  let best = 8;
-  for (let pair = 0; pair < ID_COUNT; pair++) {
-    if (counts[pair] < 2) continue;
-    counts[pair] -= 2;
-    const rest = counts.slice();
-    const sets = countSets(rest, 4);
-    counts[pair] += 2;
-    const val = 8 - 2 * sets - Math.min(4, 3 - sets) - 1;
-    if (val < best) best = val;
+function f(counts: number[]): number {
+  const key = counts.join(',');
+  const hit = memo.get(key);
+  if (hit !== undefined) return hit;
+
+  let id = -1;
+  for (let i = 0; i < ID_COUNT; i++) {
+    if (counts[i] > 0) { id = i; break; }
   }
-  if (best === 8) {
-    const sets = countSets(counts.slice(), 4);
-    best = 8 - 2 * sets - Math.min(4, 3 - sets) - 1;
+  if (id < 0) { memo.set(key, 0); return 0; }
+
+  let best = 0;
+  const rank = (id % 9) + 1;
+  const suited = id < 27;
+
+  if (counts[id] >= 3) {
+    counts[id] -= 3;
+    best = Math.max(best, 2 + f(counts));
+    counts[id] += 3;
   }
+  if (suited && rank <= 7 && counts[id + 1] > 0 && counts[id + 2] > 0) {
+    counts[id]--; counts[id + 1]--; counts[id + 2]--;
+    best = Math.max(best, 2 + f(counts));
+    counts[id]++; counts[id + 1]++; counts[id + 2]++;
+  }
+  if (counts[id] >= 2) {
+    counts[id] -= 2;
+    best = Math.max(best, 1 + f(counts));
+    counts[id] += 2;
+  }
+  if (suited && rank <= 7 && counts[id + 2] > 0) {
+    counts[id]--; counts[id + 2]--;
+    best = Math.max(best, 1 + f(counts));
+    counts[id]++; counts[id + 2]++;
+  }
+  if (suited && rank <= 8 && counts[id + 1] > 0) {
+    counts[id]--; counts[id + 1]--;
+    best = Math.max(best, 1 + f(counts));
+    counts[id]++; counts[id + 1]++;
+  }
+  counts[id]--;
+  best = Math.max(best, f(counts));
+  counts[id]++;
+
+  memo.set(key, best);
   return best;
 }
 
-function countSets(counts: number[], need: number): number {
-  if (need === 0) return 0;
-  let id = -1;
-  for (let i = 0; i < ID_COUNT; i++) { if (counts[i] > 0) { id = i; break; } }
-  if (id < 0) return 0;
-  let best = 0;
-  const rank = (id % 9) + 1;
-  if (counts[id] >= 3) {
-    counts[id] -= 3;
-    best = Math.max(best, 1 + countSets(counts, need - 1));
-    counts[id] += 3;
+function blocksOf(tiles: Tile[]): number {
+  const counts = new Array<number>(ID_COUNT).fill(0);
+  for (const t of tiles) counts[tileId(t)]++;
+  return f(counts);
+}
+
+export function shanten(tiles: Tile[]): number {
+  if (tiles.length === 14) {
+    if (isWinningShape(tiles)) return -1;
+    let best = 8;
+    for (const t of Array.from(new Set(tiles))) {
+      const s = shanten13(tiles.filter((x) => x !== t));
+      if (s < best) best = s;
+    }
+    return best;
   }
-  if (id < 27 && rank <= 7 && counts[id + 1] > 0 && counts[id + 2] > 0) {
-    counts[id]--; counts[id + 1]--; counts[id + 2]--;
-    best = Math.max(best, 1 + countSets(counts, need - 1));
-    counts[id]++; counts[id + 1]++; counts[id + 2]++;
-  }
-  return best;
+  if (tiles.length === 0) return 8;
+  return 8 - blocksOf(tiles);
+}
+
+function shanten13(tiles: Tile[]): number {
+  return 8 - blocksOf(tiles);
 }
 
 export function isWinningShape(tiles: Tile[]): boolean {
-  const counts = new Array<number>(ID_COUNT).fill(0);
-  for (const t of tiles) counts[tileId(t)]++;
-  for (let p = 0; p < ID_COUNT; p++) {
-    if (counts[p] < 2) continue;
-    counts[p] -= 2;
-    const n = countSets(counts.slice(), 4);
-    counts[p] += 2;
-    if (n === 4) return true;
-  }
-  return false;
+  if (tiles.length !== 14) return false;
+  return enumerateDecompositions(tiles, 0).length > 0;
 }
 
-/** 听牌张数 */
 export function waits(tiles: Tile[]): Tile[] {
   const out: Tile[] = [];
   const counts = new Array<number>(ID_COUNT).fill(0);
   for (const t of tiles) counts[tileId(t)]++;
   for (let i = 0; i < ID_COUNT; i++) {
     if (counts[i] >= 4) continue;
-    counts[i]++;
-    if (isWinningShape(tiles.concat([idToTileLocal(i)]))) out.push(idToTileLocal(i));
-    counts[i]--;
+    const t = idToTileLocal(i);
+    if (isWinningShape(tiles.concat([t]))) out.push(t);
   }
   return out;
 }
