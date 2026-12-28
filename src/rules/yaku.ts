@@ -10,6 +10,8 @@ export interface WinContext {
   robKan: boolean;
   lastTile: boolean;
   lastDiscard?: boolean;
+  /** 该玩家是否已敲牌（敲牌番 qiaopai） */
+  knocked?: boolean;
 }
 
 export interface YakuResult {
@@ -221,6 +223,9 @@ export function evaluateWin(
     if (ctx.robKan) add(yaku, 'qiangganghu', rules);
     if (ctx.lastDiscard) add(yaku, 'miaoshouhuichun', rules);
   }
+
+  // 敲牌番：和牌时该玩家已敲牌
+  if (ctx.knocked) add(yaku, 'qiaopai', rules);
 
   let totalFan = yaku.reduce((a, b) => a + b.fan, 0);
   if (rules.maxFan < 99) totalFan = Math.min(totalFan, rules.maxFan);

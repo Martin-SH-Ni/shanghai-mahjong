@@ -11,8 +11,12 @@ export function generateCalls(state: GameState, seat: number): Action[] {
   const p = state.players[seat];
   const t = pend.tile;
 
+  // 已敲牌：手牌已锁定，不再鸣牌（吃/碰/明杠），也不能重复敲牌，只保留荣和。
+  // （knock 动作由 engine.legalCalls 通过 canKnock 生成，canKnock 内部已排除已敲牌者）
+  const knocked = p.knocked;
+
   // 吃：只能吃上家
-  if (pend.from === (seat + 3) % 4 && !isHonor(t)) {
+  if (!knocked && pend.from === (seat + 3) % 4 && !isHonor(t)) {
     const r = rankOf(t);
     const s = suitOf(t);
     if (s !== 'z' && r >= 2 && r <= 8) {
@@ -33,7 +37,7 @@ export function generateCalls(state: GameState, seat: number): Action[] {
   const c = countTiles(p.hand);
   const n = c.get(t) || 0;
   const canPon = !isRedDragon(t) || state.rules.specialTiles.redDragon !== 'none';
-  if (n >= 2 && canPon) {
+  if (!knocked && n >= 2 && canPon) {
     out.push({ type: 'pon', tile: t, seat });
     if (n >= 3) {
       out.push({ type: 'shouminkan', tile: t, seat });
@@ -92,13 +96,20 @@ export function isLocked(state: GameState, seat: number, tile: Tile): boolean {
   return !!s && s.has(tile);
 }
 
+/** 已敲牌的玩家只能打出锁定集合里的牌 */
+export function isKnockLockedOut(state: GameState, seat: number, tile: Tile): boolean {
+  const p = state.players[seat];
+  if (!p.knocked) return false;
+  return !p.lockedTiles.includes(tile);
+}
+
 /** 敲麻核心：mustMeld 档下只要存在吃/碰/杠选项就必须鸣牌 */
 export function mustMeldNow(state: GameState, actions: Action[]): boolean {
   if (!state.rules.mustMeld) return false;
   return actions.some((a) => a.type === 'chi' || a.type === 'pon' || a.type === 'shouminkan');
 }
 
-/** 计算某玩家的合法弃牌列表（考虑严档锁定） */
+/** 计算某玩家的合法弃牌列表（考虑严档锁定 + 敲牌锁定） */
 export function legalDiscards(state: GameState, seat: number): Tile[] {
   const p = state.players[seat];
   const seen = new Set<Tile>();
@@ -111,7 +122,15 @@ export function legalDiscards(state: GameState, seat: number): Tile[] {
     if (isLocked(state, seat, t)) continue;
     out.push(t);
   }
-  return out.length > 0 ? out : all;
+  const base = out.length > 0 ? out : all;
+  if (!p.knocked) return base;
+  // 已敲牌：候选牌只保留「锁定集合里存在且仍在手牌中」的牌
+  const inHand = new Set(p.hand);
+  const lockedInHand = p.lockedTiles.filter((t) => inHand.has(t));
+  const allowed = new Set(lockedInHand);
+  const filtered = base.filter((t) => allowed.has(t));
+  // 过滤后为空则回退为「锁定集合 ∩ 手牌」全部（绝不允许打非锁定牌）
+  return filtered.length > 0 ? filtered : Array.from(new Set(lockedInHand));
 }
 
 export function playerHandSize(p: PlayerState): number {
@@ -131,6 +150,14 @@ const ALL_TILE_TYPES: Tile[] = Array.from({ length: 34 }, (_, i) => tileFromId(i
  * 听牌判定：13 张手牌 + 任意一张牌能凑成成型手牌。
  * 注意：这里用 13 张去凑 14 张（补 1 张后必须用完 14 张且四面子一雀头），
  * 所以判据是「存在某张牌使得 14 张能被 decompose 分解」。
+ *
+ * 敲牌的最终语义：
+ * - 触发时机：手牌 13 张（还没摸牌）且已听牌。
+ * - 效果：宣告听牌并锁定手牌组合，lockedTiles = 敲牌瞬间的 13 张手牌。
+ * - 敲牌时被打出的这张牌本轮不再被吃碰杠荣和响应。
+ * - 敲牌后回到正常流程：轮到自己照常摸牌（摸到的牌加入 lockedTiles），
+ *   但只能打出 lockedTiles 里的牌。
+ * - 和牌时若该玩家已敲牌，番型加 qiaopai（+1 番）。
  */
 export function canKnock(state: GameState, seat: number): boolean {
   if (!state.rules.allowKnock) return false;

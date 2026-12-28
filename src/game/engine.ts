@@ -2,7 +2,7 @@ import type { Tile } from '../tiles/tiles';
 import { sortTiles, countTiles, shuffle, fullDeck, mulberry32 } from '../tiles/tiles';
 import type { GameState, Action, Meld } from './state';
 import { createGame, deal, drawTile, discardTile, logEvent } from './state';
-import { generateCalls, generateSelfActions, legalDiscards, mustMeldNow, canKnock, executeKnock } from './actions';
+import { generateCalls, generateSelfActions, legalDiscards, mustMeldNow, canKnock, executeKnock, isKnockLockedOut } from './actions';
 import { evaluateWin } from '../rules/yaku';
 import { settle, type ScoreResult } from '../rules/scoring';
 import type { MeldSet } from '../rules/decompose';
@@ -102,6 +102,7 @@ export class Game {
       robKan: !selfDraw && st.robKanCandidate !== undefined,
       lastTile: selfDraw && isLast,
       lastDiscard: !selfDraw && isLast,
+      knocked: p.knocked,
     }, st.rules);
     return res.win && res.totalFan >= st.rules.minFanToWin;
   }
@@ -123,10 +124,12 @@ export class Game {
       if (!executeKnock(st, seat)) {
         throw new Error('非法敲牌');
       }
-      // 敲牌后跳过本回合摸牌/出牌，直接进入下一回合
-      st.phase = 'draw';
-      st.turn = (seat + 1) % 4;
+      // 敲牌 = 宣告「我已听，别碰」：这张牌本轮不再被吃碰杠荣和响应，
+      // 回合流转按「打牌者的下家正常摸牌」计算（seat 是响应方，不是打牌者）
+      const discarder = st.pendingDiscard ? st.pendingDiscard.from : seat;
       st.pendingDiscard = undefined;
+      st.phase = 'draw';
+      st.turn = (discarder + 1) % 4;
       logEvent(st, 'knock', { seat, message: `${seat}号位敲牌` });
       this.emit();
       return null;
@@ -134,6 +137,8 @@ export class Game {
     switch (action.type) {
       case 'discard': {
         if (!action.tile) return null;
+        // 已敲牌：只能打出锁定集合里的牌
+        if (isKnockLockedOut(st, seat, action.tile)) return null;
         discardTile(st, seat, action.tile);
         this.emit();
         return null;
@@ -239,20 +244,6 @@ export class Game {
 
   drawFor(seat: number): void {
     const st = this.state;
-    // 敲牌玩家轮到时不摸牌，直接从已锁定的 13 张手牌里出牌
-    if (st.players[seat].knocked) {
-      if (st.wallIndex >= st.wallEnd) {
-        st.phase = 'roundEnd';
-        logEvent(st, 'wall_exhausted', { message: '牌墙摸完，流局' });
-        this.emit();
-        return;
-      }
-      st.turn = seat;
-      st.phase = 'discard';
-      logEvent(st, 'knock_skip_draw', { seat, message: `${seat}号位已敲牌，本回合不摸牌` });
-      this.emit();
-      return;
-    }
     const t = drawTile(st, seat);
     if (!t) {
       st.phase = 'roundEnd';
@@ -260,6 +251,8 @@ export class Game {
       this.emit();
       return;
     }
+    // 已敲牌的玩家照常摸牌，摸到的牌自动加入锁定集合
+    if (st.players[seat].knocked) st.players[seat].lockedTiles.push(t);
     logEvent(st, 'draw', { seat, tile: t, message: `${seat}号位摸牌` });
   }
 
@@ -280,6 +273,7 @@ export class Game {
       robKan: !selfDraw && st.robKanCandidate !== undefined,
       lastTile: selfDraw && isLast,
       lastDiscard: !selfDraw && isLast,
+      knocked: p.knocked,
     }, st.rules);
     if (!res.win) return null;
     if (res.totalFan < st.rules.minFanToWin) return null;

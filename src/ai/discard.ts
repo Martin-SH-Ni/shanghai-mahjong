@@ -2,6 +2,7 @@ import type { Tile } from '../tiles/tiles';
 import { countTiles, rankOf, suitOf, isHonor, isTerminal } from '../tiles/tiles';
 import { shanten, waits } from './shanten';
 import type { GameState, Action } from '../game/state';
+import { legalDiscards } from '../game/actions';
 
 export interface DiscardChoice {
   tile: Tile;
@@ -49,7 +50,9 @@ export function dangerScore(state: GameState, seat: number, tile: Tile): number 
 export function chooseDiscard(state: GameState, seat: number): DiscardChoice {
   const p = state.players[seat];
   const hand = p.hand.slice();
-  const unique = Array.from(new Set(hand));
+  // 候选牌必须是合法弃牌（严档 pass 锁定 + 敲牌锁定）
+  const legal = legalDiscards(state, seat);
+  const unique = legal.length > 0 ? legal.slice() : Array.from(new Set(hand));
   const currentShanten = shanten(hand);
 
   const candidates: DiscardChoice[] = [];
@@ -78,6 +81,12 @@ export function chooseCall(state: GameState, seat: number, actions: Action[]): A
   if (ron) {
     // 能胡就胡（除非是低番且严格档）
     return ron;
+  }
+
+  // 敲牌是宣告听牌：仅在已听牌（向听数 0）时敲
+  const knock = actions.find((a) => (a as { type: string }).type === 'knock');
+  if (knock) {
+    if (shanten(hand) === 0) return knock as Action;
   }
 
   const pon = actions.find((a) => a.type === 'pon');
