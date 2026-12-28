@@ -10,32 +10,31 @@
 - [x] 阶段2：规则引擎 / 牌型建模 / 和牌拆解 / 番型计算（tsc 零错 + vitest 全绿）
 - [x] 阶段3：状态机完整对局，修复 4 个致命 bug（向听数、荣和、庄家发牌、副露重复 push）
 - [x] 阶段4：AI 独立打完一局，含敲牌机制完整语义（77 测试全绿，和牌率 98%）
-- [~] 阶段5：Canvas 渲染层 —— **theme/tile/table/index 已完成**，hand.ts/UI/音效/main.ts 收尾中
-- [ ] 阶段6：UI 层（输入 / 主应用 / WebAudio 音效）—— 实际与阶段5收尾合并在同一批 OC 任务里
-- [ ] 阶段7：`npm run build` + 一键启动脚本 + README
+- [x] 阶段5：Canvas 渲染层 —— theme/tile/table/index/hand 全部完成
+- [x] 阶段6：UI 层（输入 / HUD / WebAudio 音效 / `src/main.ts` 主入口）完成，
+      无头浏览器实测：1280×800 / 1280×720 / 1920×1080 / 1024×768 四种视口均无 console error，
+      点击命中 100%，AI 自动出牌正常，和牌结算面板正常
+- [~] 阶段7：交付物（README.md + run.sh + package.json scripts）+ 顶部 HUD 压牌修复 —— **正在执行**
 
-## 阶段5/6 细分（当前进行中）
+## 阶段5/6 已完成清单（全部已提交）
 
-已存在并已提交：
 - [x] `src/render/theme.ts`（配色/尺寸常量）
 - [x] `src/render/tile.ts`（街机风格程序化牌面绘制，万/筒/条/字牌）
 - [x] `src/render/table.ts`（牌桌布局：4 家手牌区 + 中央弃牌/牌墙区）
 - [x] `src/render/index.ts`（`Renderer` 类，1280×800 基准，devicePixelRatio 适配）
-
-待完成（OC 任务 `docs/_task_render_finish.md` 正在执行）：
-- [ ] `src/render/hand.ts`（当前玩家手牌横排、选中抬起高亮、弃牌池、副露区）
-- [ ] `src/ui/input.ts`（鼠标点选/空格确认/1-2-3 选项/Esc 取消、命中测试）
-- [ ] `src/ui/hud.ts`（顶部状态栏、底部提示条、吃碰杠操作条、结算面板 DOM 覆盖层）
-- [ ] `src/audio/sound.ts`（原生 WebAudio 合成音效，无音频文件）
-- [ ] `src/main.ts` + 改写 `index.html`（组装引擎+AI+渲染+交互+音效，AI 自动出牌，人类可点牌）
-- [ ] `npx vite build` 通过 + 无头浏览器验证无 console error
+- [x] `src/render/hand.ts`（当前玩家手牌横排、选中抬起高亮、弃牌池、副露区）
+- [x] `src/ui/input.ts`（鼠标点选/空格确认/1-2-3 选项/Esc 取消、命中测试）
+- [x] `src/ui/hud.ts`（顶部状态栏、底部提示条、吃碰杠操作条、结算面板 DOM 覆盖层）
+- [x] `src/audio/sound.ts`（原生 WebAudio 合成音效，无音频文件）
+- [x] `src/main.ts` + `index.html`（组装引擎+AI+渲染+交互+音效，AI 自动出牌，人类可点牌）
+- [x] `npx vite build` 通过 + 无头浏览器验证无 console error
 
 ## 下一步（巡回任务执行入口）
 
-**当前阶段5/6 收尾中。** 下一轮巡回任务按以下顺序：
+**当前阶段7 进行中（OC 任务 `docs/_task_stage7b.md` 正在跑）。**
 
-### 情况 A：OC 收尾已完成（`src/main.ts` 存在且 `npx vite build` 成功）
-1. 三连验 + build 四连验：
+### 情况 A：阶段7b 完成（`README.md` + `run.sh` 存在且 `vite build` 成功）
+1. 四连验：
    ```bash
    cd /home/agentuser/projects/shanghai-mahjong
    npx tsc --noEmit          # 零错误
@@ -43,24 +42,20 @@
    npx tsx scripts/simulate.ts 50   # 三档跑完，末尾 SIM_DONE，和牌率 >= 95%
    npx vite build            # 必须成功
    ```
-2. 用无头浏览器打开页面验证：桌面可见、4 家手牌、AI 会自动出牌、点牌能选中、无 console error。
-   **不要新装 npm 包**——用已装的 playwright/puppeteer；没装就写人工验收步骤。
-3. 若都通过 → 标记阶段5/6 完成，进入阶段7。
+2. 无头浏览器复验：顶部 HUD 不再压住上家暗牌、点击命中 100%、无 console error。
+3. 提交 + 回写本文件 → **项目完工**，可关掉巡回 cron（`hermes cron pause 3b1e215e34d9`）与系统 crontab 看护。
 
-### 情况 B：OC 收尾未完成或失败
+### 情况 B：阶段7b 未完成或失败
 1. 先 `git log --oneline -5` + `git status --short` 看实际状态，**不要凭记忆判断**。
 2. 跑 `python3 scripts/watchdog_state.py` 采集事实。
-3. 写新任务书，只针对**没做完的那几个文件**，白名单收紧到具体文件。
-4. 委托 OC：`timeout 280 opencode run '按 .tasks/xxx.md 执行' --model minimax-cn-coding-plan/MiniMax-M4 --pure -f <文件>`
+3. 写新任务书，白名单收紧到具体文件。
+4. 委托 OC：`timeout 280 opencode run '按 docs/xxx.md 执行' --model minimax-cn-coding-plan/MiniMax-M4 --pure -f <文件>`
 5. 验 → 提交 → 回写本文件。
 
-### 情况 C：进入阶段7（打包与交付）
-任务清单：
-1. `npx vite build` 通过，`dist/` 可直接用 `file://` 或静态服务器打开
-2. Mac 一键启动脚本（如 `run.sh`：起 vite dev server + 打开浏览器；或 `npm run start`）
-3. `README.md`：安装、启动、规则说明（引用 `docs/RULES.md` + `docs/KNOCK_RULE.md`）、测试方法、构建方法
-4. `package.json` 脚本补全（dev/build/preview/test/simulate）
-5. 提交
+### 情况 C：遗留可选增强（完工后再说）
+- 「幺鸡 = 1筒/9筒」概念未进实现（`src/rules/` 现按 `isTerminal`/`isSimple` 处理）
+- 九莲宝灯 / 四暗刻 / 三杠 / 混全顺子 / 一条龙 / 豪华七对 尚未实现
+- 顶部状态栏仍横向铺满整幅宽度，视觉上偏挤（不影响功能）
 
 ## 硬约束（历次踩坑）
 
@@ -90,6 +85,11 @@
 - `1c2495d`：回归测试固化 4 个致命 bug。
 - `023ebd4` / `1c6abc0`：街机风格牌面绘制 / 桌面布局渲染。
 - `f79958a`：5 小时巡回看护（Hermes cron + 系统 crontab 双保险）。
+- `33ebedb`：`src/main.ts` 主入口接线完成，vite build 通过。
+- `df74a8b`：**去掉 `stage.style.transform` 缩放，改用真实 CSS 宽高** ——
+  CSS `transform: scale()` 不改变布局盒尺寸，导致 HUD（`position:absolute; inset:0`）
+  覆盖 1280×800 的盒子而画面只有 1152×720，HUD 整体偏移、点击命中错位。
+  **教训：需要等比缩放时，必须同时设置元素的真实 CSS 尺寸，不能只靠 transform。**
 
 ## 巡回机制说明
 
