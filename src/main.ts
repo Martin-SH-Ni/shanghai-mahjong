@@ -593,7 +593,12 @@ function main(): void {
   function fit(): void {
     const k = Math.min(window.innerWidth / BASE_W, window.innerHeight / BASE_H);
     const scale = Number.isFinite(k) && k > 0 ? k : 1;
-    stage.style.transform = scale === 1 ? '' : `scale(${scale})`;
+    const w = Math.round(BASE_W * scale);
+    const h = Math.round(BASE_H * scale);
+    canvas.style.width = `${w}px`;
+    canvas.style.height = `${h}px`;
+    stage.style.width = `${w}px`;
+    stage.style.height = `${h}px`;
     scheduleRender();
   }
   window.addEventListener('resize', fit);

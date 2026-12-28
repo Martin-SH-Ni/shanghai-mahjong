@@ -13,7 +13,7 @@
         background: #06120f;
         overflow: hidden;
       }
-      /* 舞台按 1280×800 布局，再用 transform 等比缩放适配窗口 */
+      /* 舞台按 1280×800 布局；实际尺寸由 main.ts 的 fit() 用真实 CSS 宽高缩放（不用 transform） */
       #app {
         position: fixed;
         inset: 0;
@@ -26,7 +26,6 @@
         flex: 0 0 auto;
         width: 1280px;
         height: 800px;
-        transform-origin: center center;
       }
       #game {
         display: block;
