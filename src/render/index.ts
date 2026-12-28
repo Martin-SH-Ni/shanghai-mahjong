@@ -1,8 +1,11 @@
 import type { GameState } from '../game/state';
 import { drawTable, type TableUi } from './table';
+import { drawHand, type HandUi } from './hand';
 
 export { drawTable } from './table';
 export type { TableUi } from './table';
+export { drawHand, layoutHand, handMetrics, canvasCssSize } from './hand';
+export type { HandUi, TileRect, HandMetrics } from './hand';
 
 const BASE_W = 1280;
 const BASE_H = 800;
@@ -53,6 +56,7 @@ export class Renderer {
   private dpr = 1;
   private lastState: GameState | null = null;
   private lastUi: TableUi | null = null;
+  private lastHand: HandUi | null = null;
   private readonly handleResize: () => void;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -65,20 +69,28 @@ export class Renderer {
 
     this.handleResize = () => {
       this.resize();
-      if (this.lastState && this.lastUi) this.render(this.lastState, this.lastUi);
+      if (this.lastState && this.lastUi) this.render(this.lastState, this.lastUi, this.lastHand ?? undefined);
     };
     if (typeof window !== 'undefined') window.addEventListener('resize', this.handleResize);
   }
 
-  render(state: GameState, ui: TableUi): void {
+  /**
+   * 绘制一帧：牌桌（table.ts）+ 可选的手牌区（hand.ts）。
+   * @param state 当前对局状态
+   * @param ui    牌桌交互状态
+   * @param hand  手牌区交互状态（缺省则只画牌桌）
+   */
+  render(state: GameState, ui: TableUi, hand?: HandUi): void {
     this.lastState = state;
     this.lastUi = ui;
+    this.lastHand = hand ?? null;
     this.sync();
 
     const ctx = this.ctx;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.cssW, this.cssH);
     drawTable(ctx, this.cssW, this.cssH, state, ui);
+    if (hand) drawHand(ctx, state, hand);
   }
 
   /** 尺寸或 devicePixelRatio 变化时重设画布（resize 事件之外的兜底） */
@@ -110,5 +122,6 @@ export class Renderer {
     if (typeof window !== 'undefined') window.removeEventListener('resize', this.handleResize);
     this.lastState = null;
     this.lastUi = null;
+    this.lastHand = null;
   }
 }

@@ -8,6 +8,11 @@ export interface TableUi {
   selectedTile: Tile | null;
   lastDiscard: { tile: Tile; from: number } | null;
   message: string;
+  /**
+   * 为 true 时不绘制本家手牌行与本家副露（改由 `render/hand.ts` 的 `drawHand` 绘制）。
+   * 手牌区的几何与 `ui/input.ts` 的命中测试共用一份数据，交给 hand.ts 画才不会点不准。
+   */
+  skipHumanHand?: boolean;
 }
 
 /** 布局基准宽度：所有坐标按 canvasW / BASE_W 等比缩放 */
@@ -400,8 +405,11 @@ export function drawTable(
 
     if (seat === 0) {
       const startX = handRowStartX(g.W, hand.length);
-      drawMelds(ctx, p?.melds, startX, g.meldY);
-      drawHandRow(ctx, hand, faceUp, selected, startX, g.handY);
+      // 手牌区交给 hand.ts 时，本家手牌行与副露都不在这里画，避免两套布局叠在一起
+      if (!ui?.skipHumanHand) {
+        drawMelds(ctx, p?.melds, startX, g.meldY);
+        drawHandRow(ctx, hand, faceUp, selected, startX, g.handY);
+      }
     } else if (seat === 2) {
       drawHandRow(ctx, hand, faceUp, null, handRowStartX(g.W, hand.length), g.topHandY);
     } else if (seat === 1) {
