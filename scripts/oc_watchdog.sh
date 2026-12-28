@@ -42,7 +42,7 @@ if [ "$RUNNING" -gt 0 ]; then
 fi
 
 # ---------- 3. 冷却判定 ----------
-# 读取上次状态：last_launch（拉起时刻）与 last_quota_fail（配额失败时刻）
+# 读取上次状态：LAST_LAUNCH（拉起时刻）与 LAST_QUOTA_FAIL（配额失败时刻）
 LAST_LAUNCH=0
 LAST_QUOTA_FAIL=0
 if [ -f "$STATE" ]; then
@@ -50,9 +50,18 @@ if [ -f "$STATE" ]; then
   . "$STATE"
 fi
 
-# 判定上一次 OC 是否死于配额：
-#   - 日志里有 quota / rate limit / 429 / usage limit 等字样
-#   - 或进程被信号杀（137/143）导致日志尾部无完成标记
+# 扫描最近的 OC 日志，若发现配额耗尽信号则刷新 LAST_QUOTA_FAIL
+if [ -f scripts/detect_quota.py ]; then
+  python3 scripts/detect_quota.py >/dev/null 2>&1 || true
+  # 重新读取（脚本可能已更新 state）
+  LAST_LAUNCH=0
+  LAST_QUOTA_FAIL=0
+  if [ -f "$STATE" ]; then
+    # shellcheck disable=SC1090
+    . "$STATE"
+  fi
+fi
+
 QUOTA_FAIL=0
 if [ "$LAST_QUOTA_FAIL" -gt 0 ]; then
   QUOTA_FAIL=1
