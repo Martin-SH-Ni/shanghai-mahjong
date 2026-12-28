@@ -1,0 +1,182 @@
+/**
+ * 交互层：把鼠标点击 / 键盘输入翻译成语义事件。
+ *
+ * - 鼠标：点击手牌 → `onTileClick(index)`（第一次选中、再点同一张取消选中由调用方实现）。
+ * - 键盘：`空格` = 确认（有选中牌时 = 打出选中牌）、`1`/`2`/`3` = 选操作条选项、`Esc` = 取消选择。
+ *
+ * 命中测试直接复用 `src/render/hand.ts` 的 `layoutHand()`，
+ * 保证「点到的位置」和「画出来的牌」永远是同一套坐标。
+ */
+import type { GameState } from '../game/state';
+import { canvasCssSize, layoutHand, type HandUi, type TileRect } from '../render/hand';
+
+export type { HandUi } from '../render/hand';
+
+export interface InputHandlers {
+  /** 点击手牌：第一次选中，再点同一张取消选中 */
+  onTileClick(tileIndex: number): void;
+  /** 确认打出（空格且已选中手牌时触发） */
+  onDiscard(index: number): void;
+  /** 选择操作条选项（吃/碰/杠/胡/过），键盘 1/2/3 或点击按钮 */
+  onOption(index: number): void;
+  /** Esc：取消选择 */
+  onCancel(): void;
+  /** 空格：确认（当前没有选中牌时的兜底确认） */
+  onConfirm(): void;
+}
+
+const OPTION_KEYS = ['1', '2', '3'];
+
+export class InputController {
+  private readonly canvas: HTMLCanvasElement;
+  private hand: HandUi;
+  private readonly handlers: InputHandlers;
+  private state: GameState | null = null;
+  private rects: TileRect[] = [];
+  private destroyed = false;
+
+  private readonly onCanvasClick: (e: MouseEvent) => void;
+  private readonly onWindowKeyDown: (e: KeyboardEvent) => void;
+
+  /**
+   * @param canvas  画布（用于命中测试与事件源）
+   * @param hand    手牌交互状态（与渲染层共享同一个对象，选中下标写在 `selectedIndex` 上）
+   * @param handlers 语义回调
+   * @param state   当前对局状态（可选，用于算出本家手牌张数；也可用 `hand.handCount` 代替）
+   */
+  constructor(
+    canvas: HTMLCanvasElement,
+    hand: HandUi,
+    handlers: InputHandlers,
+    state?: GameState,
+  ) {
+    this.canvas = canvas;
+    this.hand = hand;
+    this.handlers = handlers;
+    this.state = state ?? null;
+
+    this.onCanvasClick = (e: MouseEvent) => {
+      const idx = this.hitTestAt(e.clientX, e.clientY);
+      if (idx >= 0) this.handlers.onTileClick(idx);
+    };
+
+    this.onWindowKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target) {
+        const tag = (target.tagName || '').toUpperCase();
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable) return;
+      }
+      const key = e.key;
+      if (key === ' ' || key === 'Spacebar' || key === 'Space') {
+        e.preventDefault();
+        this.confirm();
+        return;
+      }
+      if (key === 'Escape' || key === 'Esc') {
+        e.preventDefault();
+        this.handlers.onCancel();
+        return;
+      }
+      const opt = OPTION_KEYS.indexOf(key);
+      if (opt >= 0) {
+        e.preventDefault();
+        this.handlers.onOption(opt);
+      }
+    };
+
+    if (typeof canvas?.addEventListener === 'function') {
+      canvas.addEventListener('click', this.onCanvasClick);
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('keydown', this.onWindowKeyDown);
+    }
+
+    this.layout();
+  }
+
+  /** 更新对局状态（手牌张数变化后调用） */
+  setState(state: GameState): void {
+    this.state = state ?? null;
+    this.layout();
+  }
+
+  /** 更新手牌交互状态（选中下标变化后调用） */
+  setHand(hand: HandUi): void {
+    this.hand = hand;
+    this.layout();
+  }
+
+  /** 重新计算命中区域（牌位置） */
+  layout(): void {
+    const { w, h } = canvasCssSize(this.canvas);
+    this.rects = layoutHand(this.hand, this.handCount(), w, h);
+  }
+
+  /**
+   * 坐标 → 手牌下标，未命中返回 -1。
+   * 坐标为画布内的 CSS 像素坐标（与 `getBoundingClientRect` 相对）。
+   */
+  hitTest(x: number, y: number): number {
+    if (this.rects.length === 0) this.layout();
+    // 倒序遍历：抬起的牌（选中的牌）优先命中
+    for (let i = this.rects.length - 1; i >= 0; i--) {
+      const r = this.rects[i];
+      if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return r.index;
+    }
+    return -1;
+  }
+
+  /** 空格：确认（选中牌则打出，否则走通用确认） */
+  confirm(): void {
+    const sel = this.hand?.selectedIndex;
+    if (typeof sel === 'number' && sel >= 0) this.handlers.onDiscard(sel);
+    else this.handlers.onConfirm();
+  }
+
+  /** 解绑所有监听器 */
+  destroy(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    if (typeof this.canvas?.removeEventListener === 'function') {
+      this.canvas.removeEventListener('click', this.onCanvasClick);
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('keydown', this.onWindowKeyDown);
+    }
+  }
+
+  /** 本家手牌张数 */
+  private handCount(): number {
+    if (typeof this.hand?.handCount === 'number' && Number.isFinite(this.hand.handCount)) {
+      return Math.max(0, Math.trunc(this.hand.handCount));
+    }
+    const seat = typeof this.hand?.humanSeat === 'number' ? this.hand.humanSeat : 0;
+    const players = Array.isArray(this.state?.players) ? this.state.players : [];
+    const p = players[seat] ?? players[0];
+    const hand = Array.isArray(p?.hand) ? p.hand : [];
+    return hand.length;
+  }
+
+  /** 鼠标事件坐标 → 画布内 CSS 像素坐标 */
+  private hitTestAt(clientX: number, clientY: number): number {
+    let left = 0;
+    let top = 0;
+    try {
+      const rect = typeof this.canvas.getBoundingClientRect === 'function'
+        ? this.canvas.getBoundingClientRect()
+        : null;
+      if (rect) {
+        left = rect.left;
+        top = rect.top;
+      } else {
+        left = this.canvas.offsetLeft ?? 0;
+        top = this.canvas.offsetTop ?? 0;
+      }
+    } catch {
+      left = 0;
+      top = 0;
+    }
+    return this.hitTest(clientX - left, clientY - top);
+  }
+}
