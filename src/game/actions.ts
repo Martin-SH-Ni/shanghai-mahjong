@@ -55,6 +55,10 @@ export function generateCalls(state: GameState, seat: number): Action[] {
 export function generateSelfActions(state: GameState, seat: number): Action[] {
   const out: Action[] = [];
   const p = state.players[seat];
+  if (p.knocked) {
+    if (state.rules.allowSelfDraw) out.push({ type: 'zimo', seat });
+    return out;
+  }
   const c = countTiles(p.hand);
   // 暗杠
   for (const [t, n] of c) {
@@ -100,7 +104,7 @@ export function isLocked(state: GameState, seat: number, tile: Tile): boolean {
 export function isKnockLockedOut(state: GameState, seat: number, tile: Tile): boolean {
   const p = state.players[seat];
   if (!p.knocked) return false;
-  return !p.lockedTiles.includes(tile);
+  return p.knockDrawnTile !== tile;
 }
 
 /** 敲麻核心：mustMeld 档下只要存在吃/碰/杠选项就必须鸣牌 */
@@ -112,6 +116,11 @@ export function mustMeldNow(state: GameState, actions: Action[]): boolean {
 /** 计算某玩家的合法弃牌列表（考虑严档锁定 + 敲牌锁定） */
 export function legalDiscards(state: GameState, seat: number): Tile[] {
   const p = state.players[seat];
+  if (p.knocked) {
+    const d = p.knockDrawnTile;
+    if (d === undefined) return [];
+    return p.hand.includes(d) ? [d] : [];
+  }
   const seen = new Set<Tile>();
   const all: Tile[] = [];
   const out: Tile[] = [];
@@ -122,15 +131,7 @@ export function legalDiscards(state: GameState, seat: number): Tile[] {
     if (isLocked(state, seat, t)) continue;
     out.push(t);
   }
-  const base = out.length > 0 ? out : all;
-  if (!p.knocked) return base;
-  // 已敲牌：候选牌只保留「锁定集合里存在且仍在手牌中」的牌
-  const inHand = new Set(p.hand);
-  const lockedInHand = p.lockedTiles.filter((t) => inHand.has(t));
-  const allowed = new Set(lockedInHand);
-  const filtered = base.filter((t) => allowed.has(t));
-  // 过滤后为空则回退为「锁定集合 ∩ 手牌」全部（绝不允许打非锁定牌）
-  return filtered.length > 0 ? filtered : Array.from(new Set(lockedInHand));
+  return out.length > 0 ? out : all;
 }
 
 export function playerHandSize(p: PlayerState): number {
@@ -191,5 +192,7 @@ export function executeKnock(state: GameState, seat: number): boolean {
   const p = state.players[seat];
   p.knocked = true;
   p.lockedTiles = p.hand.slice();
+  p.knockedTiles = p.hand.slice();
+  p.knockDrawnTile = undefined;
   return true;
 }

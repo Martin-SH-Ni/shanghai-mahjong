@@ -463,6 +463,22 @@ function main(): void {
 
     // 2）该摸牌了
     if (st.phase === 'draw') {
+      // 摸牌前：如果是人类且可以敲牌，先给「敲 / 不敲」的选择
+      if (st.turn === HUMAN) {
+        const knockCalls = game.legalCalls(HUMAN);
+        const knockAction = knockCalls.find((a) => (a as { type: string }).type === 'knock');
+        if (knockAction) {
+          const opts: OptionEntry[] = [
+            { label: '敲', kind: 'knock', action: knockAction as Action },
+            { label: '不敲', kind: 'pass', action: null },
+          ];
+          showOptions(opts);
+          setHint('已听牌！可以「敲」锁定手牌（敲后原 13 张不可动，只能打出新摸的牌），或不敲直接摸牌');
+          updateHud();
+          scheduleRender();
+          return; // 等待人类选择
+        }
+      }
       game.drawFor(st.turn);
       afterStep(before);
       return;
@@ -494,6 +510,13 @@ function main(): void {
     const sig = hand.join(',');
     if (sig !== lastHumanHandSig) handUi.selectedIndex = null; // 手牌变了才清空选中
     lastHumanHandSig = sig;
+    // 已敲牌：只能打出本回合新摸到的那张牌，提示玩家
+    const hp = state().players[HUMAN];
+    if (hp && hp.knocked) {
+      setHint(hp.knockDrawnTile !== undefined
+        ? '你已敲牌：原 13 张已锁定，只能打出刚摸到的那张牌'
+        : '你已敲牌：等待摸牌');
+    }
     const selfOpts = humanSelfOptions();
     if (selfOpts.length > 0) {
       showOptions(selfOpts);
@@ -501,6 +524,12 @@ function main(): void {
     } else {
       hideOptions();
       setHint('轮到你出牌：点一张手牌，再点一次（或按空格）打出');
+    }
+    // 敲牌提示优先于常规出牌提示
+    if (hp && hp.knocked) {
+      setHint(hp.knockDrawnTile !== undefined
+        ? '你已敲牌：原 13 张已锁定，只能打出刚摸到的那张牌'
+        : '你已敲牌：等待摸牌');
     }
     updateHud();
     syncDrawnTile(state());
@@ -541,6 +570,17 @@ function main(): void {
     const st = state();
     hideOptions();
     if (opt.action === null) {
+      // 「过」：如果是摸牌前的敲牌窗口，则继续摸牌；否则等待点手牌打出
+      const st0 = state();
+      if (st0.phase === 'draw' && st0.turn === HUMAN) {
+        hideOptions();
+        game.drawFor(HUMAN);
+        setHint('');
+        updateHud();
+        scheduleRender();
+        showHumanTurn(); // 摸完进入出牌阶段：刷新自摸/杠选项与提示
+        return;
+      }
       setHint('已放弃，请点一张手牌打出');
       updateHud();
       return;

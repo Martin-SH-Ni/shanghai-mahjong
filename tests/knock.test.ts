@@ -18,7 +18,7 @@ import type { Tile } from '../src/tiles/tiles';
  * 敲牌（Knock）专项回归测试：
  * 1. canKnock 基础判定
  * 2. 敲牌后不能鸣牌（只保留荣和）
- * 3. 敲牌后只能打锁定集合里的牌（AI 弃牌也必须遵守）
+ * 3. 敲牌后只能打 knockDrawnTile（AI 弃牌也必须遵守）
  * 4. 敲牌后照常摸牌
  * 5. 敲牌番 qiaopai 生效
  * 6. 自动对局端到端：AI 会敲牌且不会原地打转
@@ -112,7 +112,7 @@ describe('敲牌后不能鸣牌', () => {
 });
 
 describe('敲牌后只能打锁定集合里的牌', () => {
-  it('isKnockLockedOut：不在 lockedTiles → true，在 lockedTiles → false', () => {
+  it('isKnockLockedOut：敲牌后只有 knockDrawnTile 能打，其它牌全部 locked', () => {
     const g = new Game(DEFAULT_RULES, 7006);
     g.start();
     const st = g.state;
@@ -121,12 +121,22 @@ describe('敲牌后只能打锁定集合里的牌', () => {
     expect(executeKnock(st, seat)).toBe(true);
     const p = st.players[seat];
 
-    const outside = ALL_TILES.find((t) => !p.lockedTiles.includes(t))!;
-    expect(isKnockLockedOut(st, seat, outside)).toBe(true);
-    expect(isKnockLockedOut(st, seat, p.lockedTiles[0])).toBe(false);
+    // 敲牌后（尚未摸牌）：knockDrawnTile 未定 → 所有牌都被锁
+    for (const t of ALL_TILES) {
+      expect(isKnockLockedOut(st, seat, t)).toBe(true);
+    }
+
+    // 敲牌后照常摸牌：只有摸到的那张（knockDrawnTile）能打
+    st.phase = 'draw';
+    st.turn = seat;
+    g.drawFor(seat);
+    expect(p.knockDrawnTile).toBeDefined();
+    for (const t of ALL_TILES) {
+      expect(isKnockLockedOut(st, seat, t)).toBe(t !== p.knockDrawnTile);
+    }
   });
 
-  it('legalDiscards 返回的每一张牌都 ∈ lockedTiles，且 AI 弃牌不越界', () => {
+  it('legalDiscards 返回的每一张牌 === knockDrawnTile，且 AI 弃牌不越界', () => {
     const g = new Game(DEFAULT_RULES, 7007);
     g.start();
     const st = g.state;
@@ -140,17 +150,17 @@ describe('敲牌后只能打锁定集合里的牌', () => {
 
     const legal = legalDiscards(st, seat);
     expect(legal.length).toBeGreaterThan(0);
-    for (const t of legal) expect(p.lockedTiles).toContain(t);
+    for (const t of legal) expect(t).toBe(p.knockDrawnTile);
 
     // K7 回归：AI 必须走 legalDiscards，不能选出锁定集合外的牌
     const choice = chooseDiscard(st, seat);
-    expect(p.lockedTiles).toContain(choice.tile);
+    expect(choice.tile).toBe(p.knockDrawnTile);
     expect(isKnockLockedOut(st, seat, choice.tile)).toBe(false);
   });
 });
 
 describe('敲牌后照常摸牌', () => {
-  it('手牌 13 → 14，lockedTiles 13 → 14，phase = discard', () => {
+  it('手牌 13 → 14，knockDrawnTile === lastDrawTile，phase = discard，lockedTiles 仍为 13', () => {
     const g = new Game(DEFAULT_RULES, 7008);
     g.start();
     const st = g.state;
@@ -166,8 +176,8 @@ describe('敲牌后照常摸牌', () => {
     g.drawFor(seat);
 
     expect(p.hand.length).toBe(14);
-    expect(p.lockedTiles.length).toBe(14);
-    expect(p.lockedTiles).toContain(st.lastDrawTile);
+    expect(p.lockedTiles.length).toBe(13);
+    expect(p.knockDrawnTile).toBe(st.lastDrawTile);
     expect(st.phase).toBe('discard');
   });
 });
@@ -201,6 +211,7 @@ describe('自动对局端到端：AI 会敲牌', () => {
       if (!res && g.state.phase !== 'roundEnd') stalled++;
     }
     expect(stalled).toBe(0);
+    expect(knockEvents).toBeGreaterThan(0);
     expect(knockEvents + qiaopaiWins).toBeGreaterThan(0);
   }, 60000);
 });

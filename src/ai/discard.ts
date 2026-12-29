@@ -83,10 +83,14 @@ export function chooseCall(state: GameState, seat: number, actions: Action[]): A
     return ron;
   }
 
-  // 敲牌是宣告听牌：仅在已听牌（向听数 0）时敲
+  // 敲牌：宣告听牌并锁定手牌。仅在已听牌时考虑，且听牌张数越多越值得敲
   const knock = actions.find((a) => (a as { type: string }).type === 'knock');
   if (knock) {
-    if (shanten(hand) === 0) return knock as Action;
+    if (shanten(hand) === 0) {
+      const w = waits(hand).length;
+      // 听牌张数 >= 2 才敲；只有 1 张听牌时不敲（太容易被打）
+      if (w >= 2) return knock as Action;
+    }
   }
 
   const pon = actions.find((a) => a.type === 'pon');

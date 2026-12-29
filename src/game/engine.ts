@@ -73,8 +73,8 @@ export class Game {
       if (a.type !== 'ron') return true;
       return this.canWin(seat, false);
     });
-    // 敲牌：已听牌且手牌 13 张时可以宣告敲牌
-    if (this.state.pendingDiscard && canKnock(this.state, seat)) {
+    // 敲牌：自己回合摸牌前、已听牌且手牌 13 张时可以宣告敲牌
+    if (this.state.phase === 'draw' && this.state.turn === seat && canKnock(this.state, seat)) {
       actions.push({ type: 'knock', seat } as unknown as Action);
     }
     return actions;
@@ -119,17 +119,20 @@ export class Game {
   /** 执行一个动作。返回 null 表示还在等其他人响应；返回 RoundResult 表示本局结束 */
   perform(seat: number, action: Action): RoundResult | null {
     const st = this.state;
+    // 敲牌窗口关闭
+    st.knockWindow = false;
     // 敲牌：'knock' 不在 ActionType 联合类型内（不修改 state.ts），用宽松比较处理
     if ((action as { type: string }).type === 'knock') {
       if (!executeKnock(st, seat)) {
         throw new Error('非法敲牌');
       }
-      // 敲牌 = 宣告「我已听，别碰」：这张牌本轮不再被吃碰杠荣和响应，
-      // 回合流转按「打牌者的下家正常摸牌」计算（seat 是响应方，不是打牌者）
-      const discarder = st.pendingDiscard ? st.pendingDiscard.from : seat;
+      // 敲牌 = 宣告「我已听，别碰」：锁定原 13 张，只能打出本回合新摸到的那张。
+      // 敲牌后回到宣告者自己的回合，进入「摸牌前」窗口。
       st.pendingDiscard = undefined;
       st.phase = 'draw';
-      st.turn = (discarder + 1) % 4;
+      st.turn = seat;
+      // 敲牌后进入「摸牌前」窗口：轮到的玩家可选择宣告敲牌
+      st.knockWindow = true;
       logEvent(st, 'knock', { seat, message: `${seat}号位敲牌` });
       this.emit();
       return null;
@@ -251,8 +254,10 @@ export class Game {
       this.emit();
       return;
     }
-    // 已敲牌的玩家照常摸牌，摸到的牌自动加入锁定集合
-    if (st.players[seat].knocked) st.players[seat].lockedTiles.push(t);
+    // 已敲牌的玩家：摸到的牌是唯一允许打出的牌，记到 knockDrawnTile
+    if (st.players[seat].knocked) {
+      st.players[seat].knockDrawnTile = t;
+    }
     logEvent(st, 'draw', { seat, tile: t, message: `${seat}号位摸牌` });
   }
 

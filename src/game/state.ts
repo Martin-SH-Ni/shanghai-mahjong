@@ -39,6 +39,8 @@ export interface PlayerState {
   knocked: boolean;
   /** 敲牌后被锁定的牌集合 */
   lockedTiles: Tile[];
+  knockedTiles?: Tile[];
+  knockDrawnTile?: Tile;
   /** 当前摸到的牌 */
   drawnTile?: Tile;
 }
@@ -78,6 +80,8 @@ export interface GameState {
   roundNumber: number;
   dealerRepeat: boolean;
   seed?: number;
+  /** 敲牌窗口：摸牌前、轮到的玩家可选择宣告敲牌 */
+  knockWindow?: boolean;
 }
 
 export function createGame(rules: RuleSet = DEFAULT_RULES, seed?: number): GameState {

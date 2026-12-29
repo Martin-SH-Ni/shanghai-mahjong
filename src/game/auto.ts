@@ -39,18 +39,29 @@ export function playAutoRound(game: Game, maxSteps = 2000): RoundResult | null {
         }
       }
       if (!responded) {
-        // 无人响应 → 下家摸牌
+        // 无人响应 → 轮到下家，下一轮进入 draw 阶段（那里会先问敲牌）
         const next = (discarder + 1) % 4;
         st.pendingDiscard = undefined;
         st.phase = 'draw';
         st.turn = next;
-        g.drawFor(next);
       }
       continue;
     }
 
     if (st.phase === 'draw') {
-      g.drawFor(st.turn);
+      // 摸牌前：先问本家要不要宣告敲牌
+      const seat = st.turn;
+      const knockCalls = g.legalCalls(seat);
+      const knockAction = knockCalls.find((a) => (a as { type: string }).type === 'knock');
+      if (knockAction) {
+        const chosen = aiTurn(st, seat, knockCalls);
+        if (chosen && (chosen as { type: string }).type === 'knock') {
+          g.perform(seat, chosen);
+          // 引擎已把回合交回宣告者本人（敲牌 = 自己回合摸牌前的宣告）
+          continue;
+        }
+      }
+      g.drawFor(seat);
       continue;
     }
 
@@ -72,7 +83,12 @@ export function playAutoRound(game: Game, maxSteps = 2000): RoundResult | null {
       if (choice && choice.type === 'discard') {
         g.perform(seat, choice);
       } else {
-        g.perform(seat, { type: 'discard', seat, tile: st.players[seat].hand[0] });
+        // 兜底：敲牌玩家只能打出 knockDrawnTile
+        const p = st.players[seat];
+        const fallback = p.knocked && p.knockDrawnTile !== undefined
+          ? p.knockDrawnTile
+          : p.hand[0];
+        g.perform(seat, { type: 'discard', seat, tile: fallback });
       }
       continue;
     }
