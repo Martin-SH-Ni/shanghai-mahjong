@@ -118,5 +118,12 @@ export function chooseCall(state: GameState, seat: number, actions: Action[]): A
     if (s < before) return chi;
   }
 
+  // 敲麻核心规则：严档(mustMeld)下有吃/碰/杠就必须鸣牌，不能 pass
+  if (state.rules.mustMeld) {
+    if (pon) return pon;                     // 有碰先碰
+    if (chi) return chi;                     // 再吃
+    if (kan) return kan as Action;           // 最后杠
+  }
+
   return null;
 }
