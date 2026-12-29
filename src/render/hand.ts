@@ -3,6 +3,8 @@
  *
  * 职责：
  * - 座位 0（下方，本家）手牌横排：牌与牌之间留 2~3px 间隙，选中的牌抬起并高亮。
+ * - 本家刚摸到的那张牌（`PlayerState.drawnTile`）从手牌行里拆出来，单独画在手牌行右侧，
+ *   与手牌之间留出明显间隙 + 金色描边，一眼能看出是刚抓的牌。
  * - 本家副露区（吃/碰/杠）横排显示在手牌上方，杠牌能看出是 4 张叠放。
  * - 本家已打出的牌（小号 + 半透明）显示在手牌上方另一侧。
  * - 其他三家的手牌：与 `table.ts` 保持一致（对面横排、左右两侧竖排）。
@@ -47,6 +49,15 @@ const DISCARD_SCALE = 0.55;
 /** 副露块之间的间距（基准单位） */
 const MELD_SPACING = 8;
 
+/**
+ * 刚摸到的那张牌与手牌行之间的间隙（基准单位）。
+ * 取 TILE_W 的 1.5 倍（51 个基准单位），远大于「至少 20 个基准单位」的要求，一眼能分开。
+ */
+const DRAWN_GAP = TILE_W * 1.5;
+
+/** 刚摸到的那张牌比普通手牌大一点点的比例（只放大一点点，不喧宾夺主） */
+const DRAWN_SCALE = 1.15;
+
 /** `tile.ts` 中 `drawMeld` 内部的牌间距 */
 const TILE_MELD_GAP = 2;
 
@@ -70,6 +81,12 @@ export interface HandUi {
   gap?: number;
   /** 手牌张数（没有 GameState 时由调用方提供，供命中测试使用） */
   handCount?: number;
+  /**
+   * 本家刚摸到的牌（`PlayerState.drawnTile`）。
+   * 有值时这张牌会从手牌行里拆出来，单独画在手牌行右侧（带间隙 + 金色描边）；
+   * 没有值时按普通手牌排布（行为与原来完全一致）。
+   */
+  drawnTile?: Tile;
   /** 是否绘制其他三家的手牌，默认 true */
   showOpponentHands?: boolean;
   /** 是否绘制本家副露区，默认 true */
@@ -80,8 +97,14 @@ export interface HandUi {
 
 /** 一张手牌在画布上的矩形（CSS 像素），命中测试直接用它 */
 export interface TileRect {
-  /** 手牌下标 */
+  /** 手牌行里的排布序号（第几张） */
   index: number;
+  /**
+   * 在 `p.hand` 里的真实下标。
+   * 摸牌被拆出去单独显示后，显示序号与 `p.hand` 下标不再一一对应，
+   * 所以绘制与命中测试一律用这个字段，保证回传的下标始终是 `p.hand` 的下标。
+   */
+  handIndex: number;
   /** 左上角 x */
   x: number;
   /** 左上角 y（已包含选中抬起量） */
@@ -92,6 +115,16 @@ export interface TileRect {
   h: number;
   /** 抬起量（0 表示未抬起） */
   lift: number;
+  /** 是否是单独显示的「刚摸到的那张牌」 */
+  drawn?: boolean;
+}
+
+/** 手牌拆分结果：手牌行 + 单独显示的摸牌 */
+export interface HandSplit {
+  /** 手牌行显示的张数（不含单独显示的摸牌） */
+  count: number;
+  /** 摸牌在 `p.hand` 里的真实下标（-1 = 没有单独显示的摸牌） */
+  drawnIndex: number;
 }
 
 /** 手牌排布参数 */
@@ -164,12 +197,38 @@ export function canvasCssSize(
   return { w: fallbackW, h: fallbackH };
 }
 
-/** 计算本家手牌排布参数 */
+/**
+ * 把本家手牌拆成「手牌行」与「刚摸到的那张」。
+ *
+ * - 摸牌在 `hand` 里的位置不固定（每次 `sortTiles` 后都会变），所以按**值相等**查找下标，不能写死。
+ * - 摸牌不存在（还没摸牌 / 已经打出去）或不在手牌里时，返回原样的手牌（`drawnIndex = -1`），
+ *   调用方退回普通手牌排布，行为与原来完全一致。
+ */
+export function splitHand(hand: Tile[], drawnTile?: Tile): HandSplit {
+  const tiles = Array.isArray(hand) ? hand : [];
+  if (!drawnTile) return { count: tiles.length, drawnIndex: -1 };
+  const drawnIndex = tiles.indexOf(drawnTile);
+  if (drawnIndex < 0) return { count: tiles.length, drawnIndex: -1 };
+  return { count: tiles.length - 1, drawnIndex };
+}
+
+/** 手牌行显示的张数（刚摸到的那张单独显示，不计入手牌行） */
+export function displayHandCount(hand: Tile[], drawnTile?: Tile): number {
+  return splitHand(hand, drawnTile).count;
+}
+
+/**
+ * 计算本家手牌排布参数
+ *
+ * @param count  手牌行显示的张数（不含单独显示的摸牌）
+ * @param hand   本家手牌数组：用来判断有没有单独显示的摸牌（决定整组是否居中）
+ */
 export function handMetrics(
   ui: HandUi,
   count: number,
   canvasW: number,
   canvasH: number,
+  hand?: Tile[],
 ): HandMetrics {
   const scale = canvasW > 0 ? canvasW / BASE_W : 1;
   const tileW = num(ui?.handTileW, 0) > 0 ? num(ui.handTileW, TILE_W * scale) : TILE_W * scale;
@@ -177,7 +236,10 @@ export function handMetrics(
   const gap = num(ui?.gap, HAND_GAP);
   const n = Math.max(0, Math.trunc(num(count, 0)));
   const total = n > 0 ? n * tileW + (n - 1) * gap : 0;
-  const startX = finite(ui?.originX) ? ui.originX : (canvasW - total) / 2;
+  // 有单独显示的摸牌时，「手牌行 + 间隙 + 摸牌」整组一起居中
+  const hasDrawn = splitHand(hand ?? [], ui?.drawnTile).drawnIndex >= 0;
+  const extra = hasDrawn ? DRAWN_GAP * scale + TILE_W * DRAWN_SCALE : 0;
+  const startX = finite(ui?.originX) ? ui.originX : (canvasW - total - extra) / 2;
   const rowY = finite(ui?.originY) ? ui.originY : canvasH - tileH - HAND_BOTTOM * scale;
   return { tileW, tileH, gap, scale, startX, rowY, count: n };
 }
@@ -185,28 +247,116 @@ export function handMetrics(
 /**
  * 计算本家每张手牌的位置（CSS 像素）。
  * 绘制（`drawHand`）与鼠标命中测试（`src/ui/input.ts`）共用这一份几何数据，避免坐标漂移。
+ *
+ * 手牌被拆成两部分：
+ * - 手牌行：`hand` 里除摸牌以外的那几张，保持原顺序；
+ * - 刚摸到的那张：单独排在手牌行右侧，中间留出明显间隙。
+ *
+ * @param count  手牌行显示的张数；传了 `hand` 时以 `hand` 的拆分结果为准（绘制与命中测试同源）
+ * @param hand   本家手牌数组（`p.hand`）：用于把摸牌映射回它在 `hand` 里的真实下标
  */
 export function layoutHand(
   ui: HandUi,
   count: number,
   canvasW: number,
   canvasH: number,
+  hand?: Tile[],
 ): TileRect[] {
-  const m = handMetrics(ui, count, canvasW, canvasH);
+  const tiles = Array.isArray(hand) ? hand : [];
+  const split = splitHand(tiles, ui?.drawnTile);
+  // 有 hand 时以 hand 的拆分为准（绘制与命中测试用的是同一个值），否则退回调用方给的张数
+  const n = tiles.length > 0 ? split.count : Math.max(0, Math.trunc(num(count, 0)));
+  const m = handMetrics(ui, n, canvasW, canvasH, tiles);
   const rects: TileRect[] = [];
   const selected = num(ui?.selectedIndex, -1);
-  for (let i = 0; i < m.count; i++) {
-    const lift = selected === i ? SELECT_LIFT : 0;
+
+  // 1）手牌行：hand 里除摸牌以外的那几张（保持 hand 的原顺序）
+  let hi = 0;
+  for (let slot = 0; slot < n; slot++) {
+    let handIndex = slot;
+    if (tiles.length > 0) {
+      while (hi < tiles.length && hi === split.drawnIndex) hi++; // 跳过摸牌那张
+      if (hi >= tiles.length) break;
+      handIndex = hi;
+      hi++;
+    }
+    const lift = selected === handIndex ? SELECT_LIFT : 0;
     rects.push({
-      index: i,
-      x: m.startX + i * (m.tileW + m.gap),
+      index: slot,
+      handIndex,
+      x: m.startX + slot * (m.tileW + m.gap),
       y: m.rowY - lift,
       w: m.tileW,
       h: m.tileH,
       lift,
     });
   }
+
+  // 2）刚摸到的那张：单独排在手牌行右侧，与手牌行之间留出明显间隙
+  if (split.drawnIndex >= 0) {
+    const dw = TILE_W * DRAWN_SCALE;
+    const dh = TILE_H * DRAWN_SCALE;
+    const lift = selected === split.drawnIndex ? SELECT_LIFT : 0;
+    // 手牌行最后一张的实际右边缘（牌面按 TILE_W 绘制），保证留出的空隙看得见
+    const rowRight = n > 0 ? m.startX + (n - 1) * (m.tileW + m.gap) + TILE_W : m.startX;
+    rects.push({
+      index: n,
+      handIndex: split.drawnIndex,
+      x: rowRight + DRAWN_GAP * m.scale,
+      y: m.rowY - lift - (dh - TILE_H) / 2,
+      w: dw,
+      h: dh,
+      lift,
+      drawn: true,
+    });
+  }
   return rects;
+}
+
+/** 圆角矩形路径（`tile.ts` 里的是私有的，这里只为摸牌的金色描边复用一份） */
+function roundRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  const rad = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.closePath();
+}
+
+/**
+ * 绘制刚摸到的那张牌（单独显示在手牌行右侧）：
+ * 比普通手牌大一点点 + 金色描边高亮，不加任何文字，保持画面干净。
+ */
+function drawDrawnTile(
+  ctx: CanvasRenderingContext2D,
+  tile: Tile,
+  rect: TileRect,
+  dimmed: boolean,
+): void {
+  ctx.save();
+  ctx.translate(rect.x, rect.y);
+  ctx.scale(DRAWN_SCALE, DRAWN_SCALE);
+  drawTile(ctx, tile, 0, 0, { dimmed });
+  ctx.restore();
+
+  // 金色高亮边框：一眼看出是刚摸到的牌
+  ctx.save();
+  ctx.strokeStyle = THEME.gold;
+  ctx.lineWidth = 2;
+  ctx.shadowColor = THEME.gold;
+  ctx.shadowBlur = 8;
+  roundRectPath(ctx, rect.x - 1.5, rect.y - 1.5, rect.w + 3, rect.h + 3, 5);
+  ctx.stroke();
+  ctx.restore();
 }
 
 /** 锁张（敲牌）标记：金色小挂锁 */
@@ -287,7 +437,8 @@ export function drawMelds(
   if (!Array.isArray(melds) || melds.length === 0) return;
 
   const { w: cw, h: ch } = canvasCssSize(getCanvas(ctx));
-  const m = handMetrics(ui, tilesOf(playerOf(state, humanSeat)?.hand).length, cw, ch);
+  const hand = tilesOf(playerOf(state, humanSeat)?.hand);
+  const m = handMetrics(ui, displayHandCount(hand, ui?.drawnTile), cw, ch, hand);
   const f = MELD_SCALE * (m.tileW / TILE_W);
   const unit = (TILE_W * TILE_MELD_SCALE + TILE_MELD_GAP) * f;
   const spacing = MELD_SPACING * f;
@@ -340,7 +491,8 @@ export function drawDiscards(
   if (discarded.length === 0) return;
 
   const { w: cw, h: ch } = canvasCssSize(getCanvas(ctx));
-  const m = handMetrics(ui, tilesOf(playerOf(state, humanSeat)?.hand).length, cw, ch);
+  const hand = tilesOf(playerOf(state, humanSeat)?.hand);
+  const m = handMetrics(ui, displayHandCount(hand, ui?.drawnTile), cw, ch, hand);
   const f = DISCARD_SCALE * (m.tileW / TILE_W);
   const unit = (TILE_W + 2) * f;
   const tileH = TILE_H * f;
@@ -380,8 +532,9 @@ export function drawHand(ctx: CanvasRenderingContext2D, state: GameState, ui: Ha
   const hand = tilesOf(player?.hand);
 
   const { w: cw, h: ch } = canvasCssSize(getCanvas(ctx));
-  const m = handMetrics(ui, hand.length, cw, ch);
-  const rects = layoutHand(ui, hand.length, cw, ch);
+  const count = displayHandCount(hand, ui?.drawnTile);
+  const m = handMetrics(ui, count, cw, ch, hand);
+  const rects = layoutHand(ui, count, cw, ch, hand);
 
   ctx.save();
   try {
@@ -403,8 +556,10 @@ export function drawHand(ctx: CanvasRenderingContext2D, state: GameState, ui: Ha
     // 4）本家手牌（最后画，保证盖在副露/弃牌之上）
     const knocked = !!player?.knocked;
     const locked = new Set<string>(tilesOf(player?.lockedTiles));
+    // 4a）手牌行：用 handIndex 取牌（显示序号与 hand 下标不再一一对应）
     for (const rect of rects) {
-      const tile = hand[rect.index];
+      if (rect.drawn) continue;
+      const tile = hand[rect.handIndex];
       if (tile === undefined) continue;
       const selected = rect.lift > 0;
       // tile.ts 自带 6px 抬起，这里再补足到 SELECT_LIFT
@@ -414,6 +569,15 @@ export function drawHand(ctx: CanvasRenderingContext2D, state: GameState, ui: Ha
         selected,
         dimmed: knocked && !isLocked,
       });
+      if (isLocked) drawLockBadge(ctx, rect.x, rect.y, rect.w);
+    }
+    // 4b）刚摸到的那张：最后画，盖在手牌行之上
+    for (const rect of rects) {
+      if (!rect.drawn) continue;
+      const tile = hand[rect.handIndex];
+      if (tile === undefined) continue;
+      const isLocked = knocked && locked.has(tile);
+      drawDrawnTile(ctx, tile, rect, knocked && !isLocked);
       if (isLocked) drawLockBadge(ctx, rect.x, rect.y, rect.w);
     }
   } finally {

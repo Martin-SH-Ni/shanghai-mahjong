@@ -71,6 +71,8 @@ function main(): void {
     handTileW: 0,
     handTileH: 0,
     humanSeat: HUMAN,
+    // 本家刚摸到的牌：会从手牌行里拆出来，单独画在手牌行右侧
+    drawnTile: undefined,
     // 其他三家手牌与四家弃牌池由 table.ts 统一绘制，这里只接管本家手牌 + 副露
     showOpponentHands: false,
     showMelds: true,
@@ -99,6 +101,18 @@ function main(): void {
 
   const state = (): GameState => game.state;
 
+  /**
+   * 把「本家刚摸到的牌」同步到手牌交互状态。
+   * 渲染（`drawHand`）与命中测试（`input.ts`）都读 `handUi.drawnTile`，
+   * 所以这里同步一次，两边看到的摸牌始终一致。
+   */
+  function syncDrawnTile(st: GameState): void {
+    const hand = st.players[HUMAN]?.hand ?? [];
+    const drawn = st.players[HUMAN]?.drawnTile;
+    // 摸牌必须还在手里才单独显示（换局时旧摸牌会残留在 state 里）
+    handUi.drawnTile = drawn !== undefined && hand.includes(drawn) ? drawn : undefined;
+  }
+
   /** 状态指纹：用来判断「这一步有没有真的推进对局」 */
   function signature(): string {
     const st = state();
@@ -126,6 +140,7 @@ function main(): void {
 
   function renderNow(): void {
     const st = state();
+    syncDrawnTile(st);
     const me = st.players[HUMAN];
     const sel = handUi.selectedIndex;
     const selectedTile = sel !== null && me ? me.hand[sel] ?? null : null;
@@ -488,6 +503,7 @@ function main(): void {
       setHint('轮到你出牌：点一张手牌，再点一次（或按空格）打出');
     }
     updateHud();
+    syncDrawnTile(state());
     scheduleRender();
   }
 
@@ -620,7 +636,8 @@ function main(): void {
   // ───────────────────────── 启动 ─────────────────────────
 
   // 引擎状态一变就刷新 HUD / 画面，并排下一步
-  game.on(() => {
+  game.on((st) => {
+    syncDrawnTile(st);
     pumpSounds();
     updateHud();
     scheduleRender();
@@ -644,9 +661,10 @@ function main(): void {
     /** 第 i 张手牌在页面上的中心点（自动化点击用） */
     tilePoint(i: number): { x: number; y: number } | null {
       const st = state();
-      const count = st.players[HUMAN]?.hand.length ?? 0;
+      const hand = st.players[HUMAN]?.hand ?? [];
       const { w, h } = canvasCssSize(canvas);
-      const rect = layoutHand(handUi, count, w, h)[i];
+      // 传入 hand：摸牌会被拆出来单独排在右侧，所以这里能拿到摸牌自己的位置
+      const rect = layoutHand(handUi, hand.length, w, h, hand)[i];
       if (!rect) return null;
       const box = canvas.getBoundingClientRect();
       return { x: box.left + rect.x + rect.w / 2, y: box.top + rect.y + rect.h / 2 };

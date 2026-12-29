@@ -8,14 +8,15 @@
  * 保证「点到的位置」和「画出来的牌」永远是同一套坐标。
  */
 import type { GameState } from '../game/state';
-import { canvasCssSize, layoutHand, type HandUi, type TileRect } from '../render/hand';
+import type { Tile } from '../tiles/tiles';
+import { canvasCssSize, displayHandCount, layoutHand, type HandUi, type TileRect } from '../render/hand';
 
 export type { HandUi } from '../render/hand';
 
 export interface InputHandlers {
-  /** 点击手牌：第一次选中，再点同一张取消选中 */
+  /** 点击手牌：第一次选中，再点同一张取消选中（index 始终是 `p.hand` 的下标） */
   onTileClick(tileIndex: number): void;
-  /** 确认打出（空格且已选中手牌时触发） */
+  /** 确认打出（空格且已选中手牌时触发；index 始终是 `p.hand` 的下标） */
   onDiscard(index: number): void;
   /** 选择操作条选项（吃/碰/杠/胡/过），键盘 1/2/3 或点击按钮 */
   onOption(index: number): void;
@@ -110,19 +111,23 @@ export class InputController {
   /** 重新计算命中区域（牌位置） */
   layout(): void {
     const { w, h } = canvasCssSize(this.canvas);
-    this.rects = layoutHand(this.hand, this.handCount(), w, h);
+    // 与绘制用的是同一份几何：layoutHand 内部按 hand + drawnTile 拆分手牌行与摸牌
+    this.rects = layoutHand(this.hand, this.handCount(), w, h, this.handTiles());
   }
 
   /**
-   * 坐标 → 手牌下标，未命中返回 -1。
+   * 坐标 → 手牌在 `p.hand` 里的下标，未命中返回 -1。
    * 坐标为画布内的 CSS 像素坐标（与 `getBoundingClientRect` 相对）。
+   *
+   * 注意：摸牌被单独显示在手牌行右侧后，显示序号与 `p.hand` 下标不再一一对应，
+   * 所以这里回传的是 `TileRect.handIndex`（`p.hand` 的真实下标）。
    */
   hitTest(x: number, y: number): number {
     if (this.rects.length === 0) this.layout();
-    // 倒序遍历：抬起的牌（选中的牌）优先命中
+    // 倒序遍历：抬起的牌（选中的牌）与单独显示的摸牌优先命中
     for (let i = this.rects.length - 1; i >= 0; i--) {
       const r = this.rects[i];
-      if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return r.index;
+      if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return r.handIndex;
     }
     return -1;
   }
@@ -146,16 +151,20 @@ export class InputController {
     }
   }
 
-  /** 本家手牌张数 */
+  /** 本家手牌数组（`p.hand`） */
+  private handTiles(): Tile[] {
+    const seat = typeof this.hand?.humanSeat === 'number' ? this.hand.humanSeat : 0;
+    const players = Array.isArray(this.state?.players) ? this.state.players : [];
+    const p = players[seat] ?? players[0];
+    return Array.isArray(p?.hand) ? p.hand : [];
+  }
+
+  /** 本家手牌张数（刚摸到的那张单独显示，所以手牌行要少一张） */
   private handCount(): number {
     if (typeof this.hand?.handCount === 'number' && Number.isFinite(this.hand.handCount)) {
       return Math.max(0, Math.trunc(this.hand.handCount));
     }
-    const seat = typeof this.hand?.humanSeat === 'number' ? this.hand.humanSeat : 0;
-    const players = Array.isArray(this.state?.players) ? this.state.players : [];
-    const p = players[seat] ?? players[0];
-    const hand = Array.isArray(p?.hand) ? p.hand : [];
-    return hand.length;
+    return displayHandCount(this.handTiles(), this.hand?.drawnTile);
   }
 
   /** 鼠标事件坐标 → 画布内 CSS 像素坐标 */
