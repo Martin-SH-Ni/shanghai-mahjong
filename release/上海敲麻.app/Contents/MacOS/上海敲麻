@@ -2,7 +2,8 @@
 HERE="$(cd "$(dirname "$0")" && pwd)"
 HTML="$HERE/../Resources/上海敲麻.html"
 if [ ! -f "$HTML" ]; then
-  osascript -e 'display alert "上海敲麻" message "找不到游戏文件" as critical' 2>/dev/null
+  echo "找不到游戏文件：$HTML"
+  read -r -p "按回车关闭…" _
   exit 1
 fi
 open "$HTML"
