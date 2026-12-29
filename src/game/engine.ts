@@ -299,11 +299,13 @@ export class Game {
 
   nextRound(): void {
     const st = this.state;
+    this.starts++;
     const dealer = st.dealerRepeat ? st.dealer : (st.dealer + 1) % 4;
-    const next: GameState = createGame(st.rules, st.seed);
+    const nextSeed = st.seed !== undefined ? ((st.seed + this.starts * 7919 + 104729) >>> 0) : undefined;
+    const next: GameState = createGame(st.rules, nextSeed);
     next.dealer = dealer;
     next.roundNumber = st.roundNumber + 1;
-    next.players = st.players.map((p, i) => ({ ...p, hand: [], melds: [], discarded: [], isDealer: i === dealer }));
+    next.players = st.players.map((p, i) => ({ ...p, hand: [], melds: [], discarded: [], knocked: false, lockedTiles: [], isDealer: i === dealer }));
     next.dealerRepeat = st.dealerRepeat;
     this.state = next;
     deal(next);
