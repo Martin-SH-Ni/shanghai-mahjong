@@ -1,4 +1,4 @@
-import { HONOR_NAMES, rankOf, suitOf } from '../tiles/tiles';
+import { rankOf, suitOf } from '../tiles/tiles';
 import type { Tile } from '../tiles/tiles';
 import { THEME } from './theme';
 
@@ -18,21 +18,48 @@ export interface Meld {
   concealed?: boolean;
 }
 
+/* ---------------- 配色 ---------------- */
+const RED = THEME.red;
+const RED_DEEP = '#8f1616';
 const BLUE = '#1f5fbf';
-const FONT = `bold ${Math.round(TILE_H * 0.34)}px sans-serif`;
-const HONOR_FONT = `bold ${Math.round(TILE_H * 0.46)}px sans-serif`;
+const BLUE_DEEP = '#123f7d';
+const GREEN = THEME.bamboo;
+const GREEN_DEEP = '#1b6b41';
+const GREEN_INK = '#0c3a21';
+const INK = THEME.ink;
+
+/** 更白的牌面（对比度优先） */
+const FACE_COLOR = '#fffdf7';
+/** 牌面外框的深色描边 */
+const BORDER_DARK = '#7a5a10';
+/** 筒子圆点的白色描边 */
+const PIN_EDGE = '#ffffff';
+
+const HONOR_GLYPHS = ['東', '南', '西', '北', '中', '發', '白'];
 const NUMERALS = ['一', '二', '三', '四', '五', '六', '七', '八', '九'];
+
+const MAN_FONT = 'bold 23px sans-serif';
+/** 「萬」字字号：约为牌面高度的 30% */
+const MAN_SUIT_SIZE = Math.round(TILE_H * 0.3);
+const MAN_SUIT_FONT = `bold ${MAN_SUIT_SIZE}px sans-serif`;
+/** 「萬」字用深蓝，和红色数字拉开对比 */
+const MAN_SUIT_BLUE = '#1B4FA0';
+const HONOR_FONT = 'bold 25px sans-serif';
+
 const MELD_SCALE = 0.8;
 const MELD_GAP = 2;
 const MELD_STACK_STEP = 3;
 const CORNER_R = 4;
 const SIDE_OFFSET = 3;
 
-const PAD_X = 5;
-const PAD_TOP = 5;
-const PAD_BOTTOM = 8;
+/** 牌面内容区（避开边框） */
+const PAD_X = 3;
+const PAD_TOP = 3;
+const PAD_BOTTOM = 3;
 const BOX_W = TILE_W - PAD_X * 2;
 const BOX_H = TILE_H - PAD_TOP - PAD_BOTTOM;
+
+type Pt = [number, number];
 
 function roundRectPath(
   ctx: CanvasRenderingContext2D,
@@ -61,78 +88,174 @@ function diamondPath(ctx: CanvasRenderingContext2D, cx: number, cy: number, size
   ctx.closePath();
 }
 
-function gridPoints(cols: number, rows: number, rowStart = 0): Array<[number, number]> {
-  const pts: Array<[number, number]> = [];
-  for (let j = rowStart; j < rows; j++) {
-    for (let i = 0; i < cols; i++) pts.push([(i + 0.5) / cols, (j + 0.5) / rows]);
-  }
-  return pts;
-}
+/* ---------------- 筒子排布（实心圆点，红蓝相间） ---------------- */
+const PIN_LAYOUTS: Record<number, Pt[]> = {
+  2: [
+    [0.5, 0.25],
+    [0.5, 0.75],
+  ],
+  3: [
+    [0.5, 0.17],
+    [0.18, 0.79],
+    [0.82, 0.79],
+  ],
+  4: [
+    [0.25, 0.25],
+    [0.75, 0.25],
+    [0.25, 0.75],
+    [0.75, 0.75],
+  ],
+  5: [
+    [0.22, 0.18],
+    [0.78, 0.18],
+    [0.22, 0.82],
+    [0.78, 0.82],
+    [0.5, 0.5],
+  ],
+  6: [
+    [0.25, 0.1667],
+    [0.75, 0.1667],
+    [0.25, 0.5],
+    [0.75, 0.5],
+    [0.25, 0.8333],
+    [0.75, 0.8333],
+  ],
+  7: [
+    [0.2, 0.22],
+    [0.5, 0.14],
+    [0.8, 0.22],
+    [0.27, 0.56],
+    [0.73, 0.56],
+    [0.27, 0.84],
+    [0.73, 0.84],
+  ],
+  8: [
+    [0.27, 0.125],
+    [0.73, 0.125],
+    [0.27, 0.375],
+    [0.73, 0.375],
+    [0.27, 0.625],
+    [0.73, 0.625],
+    [0.27, 0.875],
+    [0.73, 0.875],
+  ],
+  9: [
+    [0.1667, 0.1667],
+    [0.5, 0.1667],
+    [0.8333, 0.1667],
+    [0.1667, 0.5],
+    [0.5, 0.5],
+    [0.8333, 0.5],
+    [0.1667, 0.8333],
+    [0.5, 0.8333],
+    [0.8333, 0.8333],
+  ],
+};
 
-interface Layout {
-  cols: number;
-  rows: number;
-  pts: Array<[number, number]>;
-}
+const PIN_RADIUS: Record<number, number> = {
+  2: 8.6,
+  3: 6.1,
+  4: 6.1,
+  5: 6.0,
+  6: 5.5,
+  7: 3.9,
+  8: 3.9,
+  9: 3.7,
+};
 
-function pinLayout(rank: number): Layout {
-  switch (rank) {
-    case 1:
-      return { cols: 1, rows: 1, pts: [[0.5, 0.5]] };
-    case 2:
-      return { cols: 1, rows: 2, pts: gridPoints(1, 2) };
-    case 3:
-      return { cols: 2, rows: 2, pts: [[0.5, 0.2], [0.2, 0.78], [0.8, 0.78]] };
-    case 4:
-      return { cols: 2, rows: 2, pts: gridPoints(2, 2) };
-    case 5:
-      return { cols: 2, rows: 2, pts: [...gridPoints(2, 2), [0.5, 0.5]] };
-    case 6:
-      return { cols: 2, rows: 3, pts: gridPoints(2, 3) };
-    case 7:
-      return { cols: 2, rows: 4, pts: [[0.5, 0.125], ...gridPoints(2, 4, 1)] };
-    case 8:
-      return { cols: 3, rows: 3, pts: gridPoints(3, 3) };
-    default:
-      return { cols: 3, rows: 3, pts: gridPoints(3, 3) };
-  }
-}
+/* ---------------- 条子排布（小竹管） ---------------- */
+const SOU_LAYOUTS: Record<number, Pt[]> = {
+  2: [
+    [0.5, 0.26],
+    [0.5, 0.74],
+  ],
+  3: [
+    [0.5, 0.18],
+    [0.5, 0.5],
+    [0.5, 0.82],
+  ],
+  4: [
+    [0.27, 0.27],
+    [0.73, 0.27],
+    [0.27, 0.73],
+    [0.73, 0.73],
+  ],
+  5: [
+    [0.22, 0.18],
+    [0.78, 0.18],
+    [0.22, 0.82],
+    [0.78, 0.82],
+    [0.5, 0.5],
+  ],
+  6: [
+    [0.27, 0.17],
+    [0.73, 0.17],
+    [0.27, 0.5],
+    [0.73, 0.5],
+    [0.27, 0.83],
+    [0.73, 0.83],
+  ],
+  7: [
+    [0.2, 0.2],
+    [0.5, 0.13],
+    [0.8, 0.2],
+    [0.27, 0.56],
+    [0.73, 0.56],
+    [0.27, 0.85],
+    [0.73, 0.85],
+  ],
+  8: [
+    [0.27, 0.125],
+    [0.73, 0.125],
+    [0.27, 0.375],
+    [0.73, 0.375],
+    [0.27, 0.625],
+    [0.73, 0.625],
+    [0.27, 0.875],
+    [0.73, 0.875],
+  ],
+  9: [
+    [0.17, 0.17],
+    [0.5, 0.17],
+    [0.83, 0.17],
+    [0.17, 0.5],
+    [0.5, 0.5],
+    [0.83, 0.5],
+    [0.17, 0.83],
+    [0.5, 0.83],
+    [0.83, 0.83],
+  ],
+};
 
-function souLayout(rank: number): Layout {
-  switch (rank) {
-    case 1:
-      return { cols: 1, rows: 1, pts: [[0.5, 0.5]] };
-    case 2:
-      return { cols: 1, rows: 2, pts: gridPoints(1, 2) };
-    case 3:
-      return { cols: 2, rows: 2, pts: [[0.5, 0.2], [0.2, 0.78], [0.8, 0.78]] };
-    case 4:
-      return { cols: 2, rows: 2, pts: gridPoints(2, 2) };
-    case 5:
-      return { cols: 2, rows: 2, pts: [...gridPoints(2, 2), [0.5, 0.5]] };
-    case 6:
-      return { cols: 3, rows: 2, pts: gridPoints(3, 2) };
-    case 7:
-      return { cols: 2, rows: 4, pts: [[0.5, 0.125], ...gridPoints(2, 4, 1)] };
-    case 8:
-      return { cols: 2, rows: 4, pts: gridPoints(2, 4) };
-    default:
-      return { cols: 3, rows: 3, pts: gridPoints(3, 3) };
-  }
-}
+/** 每种条子的小竹管宽高 */
+const SOU_BARS: Record<number, [number, number]> = {
+  2: [8, 12],
+  3: [7, 10],
+  4: [7, 12],
+  5: [6.5, 11],
+  6: [7, 9],
+  7: [5.5, 9],
+  8: [6, 8],
+  9: [5, 8.5],
+};
 
 function drawFaceBase(ctx: CanvasRenderingContext2D, x: number, y: number): void {
   ctx.fillStyle = THEME.tileSide;
   roundRectPath(ctx, x, y + SIDE_OFFSET, TILE_W, TILE_H, CORNER_R);
   ctx.fill();
 
-  ctx.fillStyle = THEME.tileFace;
+  ctx.fillStyle = FACE_COLOR;
   roundRectPath(ctx, x, y, TILE_W, TILE_H, CORNER_R);
   ctx.fill();
 
-  ctx.strokeStyle = THEME.gold;
   ctx.lineWidth = 1;
-  roundRectPath(ctx, x + 0.5, y + 0.5, TILE_W - 1, TILE_H - 1, CORNER_R);
+  ctx.strokeStyle = BORDER_DARK;
+  roundRectPath(ctx, x + 0.5, y + 0.5, TILE_W - 1, TILE_H - 1, CORNER_R - 0.5);
+  ctx.stroke();
+
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = THEME.gold;
+  roundRectPath(ctx, x + 1.6, y + 1.6, TILE_W - 3.2, TILE_H - 3.2, CORNER_R - 1.6);
   ctx.stroke();
 }
 
@@ -166,93 +289,182 @@ function drawBack(ctx: CanvasRenderingContext2D, x: number, y: number): void {
   ctx.fill();
 }
 
+/** 万子：上半部红色大数字，下半部大号蓝色「萬」 */
 function drawMan(ctx: CanvasRenderingContext2D, rank: number, x: number, y: number): void {
-  const label = NUMERALS[rank - 1] ?? String(rank);
-  ctx.font = FONT;
+  const glyph = NUMERALS[rank - 1] ?? String(rank);
+
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = THEME.red;
-  ctx.fillText(label, x + TILE_W / 2, y + TILE_H * 0.34);
+  ctx.font = MAN_FONT;
+  ctx.fillStyle = RED;
+  ctx.fillText(glyph, x + TILE_W / 2, y + 13);
 
-  ctx.fillStyle = THEME.red;
-  diamondPath(ctx, x + TILE_W / 2, y + TILE_H * 0.7, Math.min(TILE_W, TILE_H) * 0.2);
+  ctx.font = MAN_SUIT_FONT;
+  ctx.fillStyle = MAN_SUIT_BLUE;
+  ctx.fillText('萬', x + TILE_W / 2, y + TILE_H * 0.74);
+}
+
+/** 筒子：实心圆点，红蓝交替，白色描边 */
+function drawPinDot(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  fill: string,
+  edge: string,
+): void {
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
   ctx.fill();
+  ctx.lineWidth = Math.max(0.8, r * 0.16);
+  ctx.strokeStyle = edge;
+  ctx.stroke();
 }
 
 function drawPin(ctx: CanvasRenderingContext2D, rank: number, x: number, y: number): void {
-  const { cols, rows, pts } = pinLayout(rank);
-  const boxX = x + PAD_X;
-  const boxY = y + PAD_TOP;
-  const r = Math.min(BOX_W / cols, BOX_H / rows) * 0.42;
+  const cx = x + TILE_W / 2;
+  const cy = y + TILE_H / 2;
 
-  ctx.lineWidth = Math.max(1, r * 0.42);
-  ctx.strokeStyle = THEME.red;
+  if (rank === 1) {
+    const r = TILE_W * 0.36;
+    drawPinDot(ctx, cx, cy, r, RED, PIN_EDGE);
+    drawPinDot(ctx, cx, cy, r * 0.5, BLUE, PIN_EDGE);
+    return;
+  }
+
+  const pts = PIN_LAYOUTS[rank];
+  if (!pts) return;
+  const r = PIN_RADIUS[rank] ?? 5;
 
   for (let i = 0; i < pts.length; i++) {
-    const px = boxX + BOX_W * pts[i][0];
-    const py = boxY + BOX_H * pts[i][1];
-    ctx.beginPath();
-    ctx.arc(px, py, r, 0, Math.PI * 2);
-    ctx.stroke();
-
-    if (rank === 1) {
-      ctx.beginPath();
-      ctx.arc(px, py, r * 0.55, 0, Math.PI * 2);
-      ctx.fillStyle = BLUE;
-      ctx.fill();
-    } else if (rank === 9) {
-      ctx.beginPath();
-      ctx.arc(px, py, r * 0.42, 0, Math.PI * 2);
-      ctx.fillStyle = THEME.red;
-      ctx.fill();
-    }
+    const px = x + PAD_X + BOX_W * pts[i][0];
+    const py = y + PAD_TOP + BOX_H * pts[i][1];
+    const red = i % 2 === 0;
+    drawPinDot(ctx, px, py, r, red ? RED : BLUE, PIN_EDGE);
   }
 }
 
-function drawBar(
+/**
+ * 条子：竖直竹节 —— 绿色竹身 + 节环
+ * @param ring 节环颜色（红环表示红中）
+ */
+function drawBamboo(
   ctx: CanvasRenderingContext2D,
-  px: number,
-  py: number,
+  cx: number,
+  cy: number,
   w: number,
   h: number,
-  allRed: boolean,
+  base: string,
+  dark: string,
+  deep: string,
+  ring: string,
+  rings = 1,
 ): void {
-  const bx = px - w / 2;
-  const by = py - h / 2;
-  ctx.fillStyle = allRed ? THEME.red : THEME.bamboo;
-  roundRectPath(ctx, bx, by, w, h, Math.min(w / 2, 2));
+  const x = cx - w / 2;
+  const y = cy - h / 2;
+  const r = Math.min(w / 2, h * 0.24);
+
+  roundRectPath(ctx, x, y, w, h, r);
+  ctx.fillStyle = base;
   ctx.fill();
 
-  if (!allRed) {
-    const segH = h * 0.34;
-    ctx.fillStyle = THEME.red;
-    ctx.fillRect(bx, py - segH / 2, w, segH);
+  ctx.save();
+  roundRectPath(ctx, x, y, w, h, r);
+  ctx.clip();
+  // 上下两端的竹帽
+  ctx.fillStyle = dark;
+  ctx.fillRect(x, y, w, h * 0.18);
+  ctx.fillRect(x, y + h * 0.82, w, h * 0.18);
+  // 节环
+  const ringH = Math.max(1.6, h * 0.22);
+  for (let i = 0; i < rings; i++) {
+    const t = rings === 1 ? 0.5 : 0.5 + (i - (rings - 1) / 2) * 0.3;
+    const ry = y + h * t - ringH / 2;
+    ctx.fillStyle = ring;
+    ctx.fillRect(x, ry, w, ringH);
+    ctx.fillStyle = deep;
+    ctx.fillRect(x, ry, w, Math.max(0.6, ringH * 0.22));
   }
+  ctx.restore();
+
+  ctx.lineWidth = Math.max(0.6, w * 0.14);
+  ctx.strokeStyle = deep;
+  roundRectPath(ctx, x, y, w, h, r);
+  ctx.stroke();
 }
 
 function drawSou(ctx: CanvasRenderingContext2D, rank: number, x: number, y: number): void {
-  const { cols, rows, pts } = souLayout(rank);
-  const boxX = x + PAD_X;
-  const boxY = y + PAD_TOP;
-  const barW = Math.max(2.5, Math.min(6, (BOX_W / cols) * 0.5));
-  const barH = Math.max(4, Math.min(BOX_H / rows, 14) * (rank === 1 ? 1.7 : 0.78));
+  if (rank === 1) {
+    drawBamboo(ctx, x + TILE_W / 2, y + TILE_H / 2, 15, 35, GREEN, GREEN_DEEP, GREEN_INK, GREEN_DEEP, 3);
+    return;
+  }
+
+  const pts = SOU_LAYOUTS[rank];
+  if (!pts) return;
+  const bar = SOU_BARS[rank] ?? [6, 9];
 
   for (let i = 0; i < pts.length; i++) {
-    const px = boxX + BOX_W * pts[i][0];
-    const py = boxY + BOX_H * pts[i][1];
-    const allRed = rank === 1 || (rank === 5 && i === pts.length - 1);
-    drawBar(ctx, px, py, barW, barH, allRed);
+    const px = x + PAD_X + BOX_W * pts[i][0];
+    const py = y + PAD_TOP + BOX_H * pts[i][1];
+    const isRed = rank === 5 && i === 4;
+    drawBamboo(
+      ctx,
+      px,
+      py,
+      bar[0],
+      bar[1],
+      GREEN,
+      GREEN_DEEP,
+      GREEN_INK,
+      isRed ? RED : GREEN_DEEP,
+    );
   }
 }
 
+/** 字牌：東南西北黑字；中=红框红字、發=绿框绿字、白=蓝框蓝字 */
+const HONOR_FRAME_COLOR: Record<number, string> = {
+  5: RED,
+  6: THEME.green,
+  7: BLUE,
+};
+
 function drawHonor(ctx: CanvasRenderingContext2D, tile: Tile, x: number, y: number): void {
-  const name = HONOR_NAMES[rankOf(tile) - 1] ?? '?';
-  const isRed = tile === 'z5' || tile === 'z6';
+  const rank = rankOf(tile);
+
+  if (rank >= 5) {
+    const color = HONOR_FRAME_COLOR[rank] ?? BLUE;
+
+    // 框内白底
+    ctx.fillStyle = FACE_COLOR;
+    roundRectPath(ctx, x + 3, y + 3, TILE_W - 6, TILE_H - 6, 2.5);
+    ctx.fill();
+
+    // 彩框（外粗线 + 内细线）
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = color;
+    roundRectPath(ctx, x + 3.5, y + 3.5, TILE_W - 7, TILE_H - 7, 2);
+    ctx.stroke();
+    ctx.lineWidth = 0.9;
+    ctx.strokeStyle = color;
+    roundRectPath(ctx, x + 6.5, y + 6.5, TILE_W - 13, TILE_H - 13, 1.5);
+    ctx.stroke();
+
+    const glyph = HONOR_GLYPHS[rank - 1] ?? '?';
+    ctx.font = HONOR_FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = color;
+    ctx.fillText(glyph, x + TILE_W / 2, y + TILE_H * 0.52);
+    return;
+  }
+
+  const glyph = HONOR_GLYPHS[rank - 1] ?? '?';
   ctx.font = HONOR_FONT;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = isRed ? THEME.red : THEME.ink;
-  ctx.fillText(name, x + TILE_W / 2, y + (TILE_H - SIDE_OFFSET) / 2 + 1);
+  ctx.fillStyle = INK;
+  ctx.fillText(glyph, x + TILE_W / 2, y + TILE_H * 0.48);
 }
 
 function drawContent(ctx: CanvasRenderingContext2D, tile: Tile, x: number, y: number): void {

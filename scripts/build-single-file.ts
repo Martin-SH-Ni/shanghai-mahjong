@@ -56,7 +56,9 @@ if (!scriptTagRe.test(html)) {
 
 const inlineScript = `<script type="module">\n${js}\n</script>`;
 
-const out = html.replace(scriptTagRe, inlineScript);
+// 注意：必须用函数式替换。若第二个参数是字符串，bundle 里的 `$&` 会被当成
+// 特殊替换模式展开成「匹配到的原 script 标签」，导致输出仍引用 ./assets/。
+const out = html.replace(scriptTagRe, () => inlineScript);
 
 // 单文件模式下相对路径 "./assets/..." 已无意义，确认没有残留引用
 if (out.includes('./assets/')) {

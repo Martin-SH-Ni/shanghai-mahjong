@@ -39,6 +39,8 @@ export interface PlayerState {
   knocked: boolean;
   /** 敲牌后被锁定的牌集合 */
   lockedTiles: Tile[];
+  /** 当前摸到的牌 */
+  drawnTile?: Tile;
 }
 
 export type Phase =
@@ -144,6 +146,7 @@ export function drawTile(state: GameState, seat: number): Tile | undefined {
   p.hand.push(t);
   p.hand = sortTiles(p.hand);
   state.lastDrawTile = t;
+  p.drawnTile = t;
   state.turn = seat;
   state.phase = 'discard';
   return t;
@@ -159,6 +162,7 @@ export function discardTile(state: GameState, seat: number, tile: Tile): boolean
   p.hand.splice(idx, 1);
   p.hand = sortTiles(p.hand);
   p.discarded.push(tile);
+  p.drawnTile = undefined;
   state.pendingDiscard = { tile, from: seat };
   state.calls = new Map();
   state.afterKan = false;

@@ -51,7 +51,7 @@ const CSS = `
 .mh-hint {
   position: absolute;
   left: 50%;
-  bottom: 6px;
+  bottom: 10px;
   transform: translateX(-50%);
   max-width: 80%;
   padding: 3px 14px;
@@ -60,9 +60,10 @@ const CSS = `
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  background: rgba(4, 16, 13, 0.72);
+  background: #04100C;
   border: 1px solid rgba(201, 162, 39, 0.38);
   border-radius: 6px;
+  box-shadow: 0 0 0 3px #04100C;
 }
 .mh-opts {
   position: absolute;
@@ -225,9 +226,10 @@ export class Hud {
     // 底部提示
     const hint = el('div', 'mh-hint');
     hint.style.position = 'absolute';
-    hint.style.bottom = '6px';
+    hint.style.bottom = '10px';
     hint.style.left = '50%';
     hint.style.transform = 'translateX(-50%)';
+    hint.style.background = '#04100C';
 
     // 操作条（吃/碰/杠/胡/过）
     const opts = el('div', 'mh-opts');

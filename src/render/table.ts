@@ -35,12 +35,27 @@ const MELD_STACK_STEP = 3;
 /** 副露块高度：牌面高 + 碰/杠向上堆叠的最大偏移 */
 const MELD_BLOCK_H = MELD_TILE_H + MELD_STACK_STEP * 3;
 const MELD_SPACING = 8;
-const PANEL_W = 280;
-const PANEL_H = 130;
+const PANEL_W = 320;
+/** 面板内容高度（含内边距）；可用空间不足时整体等比缩小 */
+const PANEL_H = 200;
+/** 面板中心相对画面中心的偏移 */
 const PANEL_SHIFT = 50;
+/** 面板顶部下限：不得压住对家（上方）手牌行 */
+const PANEL_TOP_LIMIT = TOP_HAND_MARGIN + TILE_H + 10;
+/** 面板底部与本家手牌行顶部之间的最小间距（底部提示文字在更下方） */
+const PANEL_BOTTOM_GAP = TILE_H + HAND_BOTTOM + 10;
+/** 牌墙缩略图：小牌背的缩放比例（0.26 → 约 9×12 像素） */
+const WALL_TILE_SCALE = 0.26;
+/** 牌墙缩略图每行的小牌背数量 */
+const WALL_PER_ROW = 10;
+/** 牌墙缩略图最多画几行（20 张代表「很多」，配合大号数字表达真实余牌数） */
+const WALL_MAX_ROWS = 2;
+/** 相对本家的座次称呼：0=本家，1=下家，2=对家，3=上家 */
+const SEAT_LABELS = ['你', '下家', '对家', '上家'];
 const FONT = 'sans-serif';
 const TEXT = THEME.tileFace;
-const PANEL_BG = 'rgba(4, 16, 13, 0.72)';
+/** 面板底色：不透明深色 */
+const PANEL_BG = '#04100d';
 const WIND_BY_KEY: Record<string, string> = { E: '东', S: '南', W: '西', N: '北' };
 const WIND_BY_INDEX = ['东', '南', '西', '北'];
 
@@ -148,9 +163,48 @@ function makeGeom(W: number, H: number): Geom {
   };
 }
 
+/** 一横排手牌占用的宽度（牌互相压 2px） */
+function handRowWidth(count: number): number {
+  return count > 0 ? (count - 1) * HAND_GAP + TILE_W : 0;
+}
+
 function handRowStartX(W: number, count: number): number {
   if (count <= 0) return W / 2;
-  return (W - ((count - 1) * HAND_GAP + TILE_W)) / 2;
+  return (W - handRowWidth(count)) / 2;
+}
+
+/** 横排手牌（对家）右端的 x */
+function handRowEndX(W: number, count: number): number {
+  return handRowStartX(W, count) + handRowWidth(count);
+}
+
+/** 竖排手牌（左右两侧）上边缘的 y：整列在画面高度上居中 */
+function handColumnTopY(H: number, count: number): number {
+  return (H - handRowWidth(count)) / 2;
+}
+
+/** `hand.ts` 画本家手牌行时牌与牌的间隙（换算到本文件的基准坐标） */
+function handTsGap(canvasW: number): number {
+  const scale = canvasW > 0 ? canvasW / BASE_W : 1;
+  return scale > 0 ? 3 / scale : 3;
+}
+
+/** 本家手牌行的右端 x：取 table.ts 与 hand.ts 两种布局里更靠右的一个 */
+function humanHandEndX(W: number, count: number, gap: number): number {
+  const tableEnd = handRowEndX(W, count);
+  const tsTotal = count * TILE_W + Math.max(0, count - 1) * gap;
+  const tsEnd = (W - tsTotal) / 2 + tsTotal;
+  return Math.max(tableEnd, tsEnd);
+}
+
+/**
+ * 一家玩家手上的牌数：手牌张数 + 副露张数。
+ * 每个副露按 3 张计（与 `game/actions.ts` 的 playerHandSize 口径一致）。
+ */
+function remainingTiles(p: PlayerState | undefined): number {
+  const hand = tilesOf(p?.hand).length;
+  const melds = Array.isArray(p?.melds) ? p.melds.length : 0;
+  return hand + melds * 3;
 }
 
 function drawTileCentered(
@@ -240,47 +294,104 @@ function drawMelds(ctx: CanvasRenderingContext2D, melds: unknown, startX: number
   }
 }
 
+/** 手牌旁的张数标签（横排）：「N 张」，张数少于 13 用金色 */
+function drawCountTag(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  n: number,
+  align: CanvasTextAlign = 'left',
+): void {
+  ctx.save();
+  ctx.textAlign = align;
+  ctx.textBaseline = 'middle';
+  ctx.font = `bold 14px ${FONT}`;
+  ctx.fillStyle = n < 13 ? THEME.gold : TEXT;
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+  ctx.shadowBlur = 4;
+  ctx.fillText(`${n} 张`, x, y);
+  ctx.restore();
+}
+
+/** 手牌旁的张数标签（竖排）：数字在上、「张」在下，底边贴着 bottomY */
+function drawVerticalCountTag(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  bottomY: number,
+  n: number,
+): void {
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+  ctx.shadowBlur = 4;
+  ctx.fillStyle = n < 13 ? THEME.gold : TEXT;
+  ctx.font = `bold 14px ${FONT}`;
+  ctx.fillText(String(n), cx, bottomY - 24);
+  ctx.font = `bold 12px ${FONT}`;
+  ctx.fillText('张', cx, bottomY - 8);
+  ctx.restore();
+}
+
 function drawCenterPanel(
   ctx: CanvasRenderingContext2D,
   state: GameState,
   players: PlayerState[],
   g: Geom,
+  humanSeat: number,
 ): void {
   const cx = g.W / 2;
   const cy = g.H / 2 - PANEL_SHIFT;
+
+  // 面板高度自适应：既不能压住上方手牌行，也不能盖住本家手牌与底部提示文字
+  const rows0 = Math.max(1, Math.ceil(tilesOf(players[0]?.discarded).length / POOL_PER_ROW));
+  const rows2 = Math.max(1, Math.ceil(tilesOf(players[2]?.discarded).length / POOL_PER_ROW));
+  const pool0Top = g.pool0Y - (rows0 - 1) * ROW_STEP;
+  const pool2Bottom = g.pool2Y + (rows2 - 1) * ROW_STEP + TILE_H;
+  const topLimit = Math.max(PANEL_TOP_LIMIT, pool2Bottom + 8);
+  const bottomLimit = Math.min(g.H - PANEL_BOTTOM_GAP, pool0Top - 8);
+  const panelH = Math.max(72, Math.min(PANEL_H, 2 * Math.min(cy - topLimit, bottomLimit - cy)));
+
   const x = cx - PANEL_W / 2;
-  const y = cy - PANEL_H / 2;
+  const y = cy - panelH / 2;
 
   ctx.save();
 
   ctx.fillStyle = PANEL_BG;
-  roundRect(ctx, x, y, PANEL_W, PANEL_H, 10);
+  roundRect(ctx, x, y, PANEL_W, panelH, 10);
   ctx.fill();
   ctx.strokeStyle = THEME.tableEdge;
   ctx.lineWidth = 1.5;
-  roundRect(ctx, x, y, PANEL_W, PANEL_H, 10);
+  roundRect(ctx, x, y, PANEL_W, panelH, 10);
   ctx.stroke();
+
+  // 内容整体等比缩小（空间不足时也不会溢出面板）
+  ctx.translate(x, y);
+  ctx.scale(Math.min(1, panelH / PANEL_H), Math.min(1, panelH / PANEL_H));
 
   const remaining = Math.max(0, (state?.wallEnd ?? 0) - (state?.wallIndex ?? 0));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = THEME.gold;
-  ctx.font = `bold 38px ${FONT}`;
-  ctx.fillText(`余 ${remaining}`, cx, y + 32);
+  ctx.font = `bold 40px ${FONT}`;
+  ctx.fillText(`余 ${remaining} 张`, PANEL_W / 2, 30);
+
+  // 牌墙缩略图：用小牌背横排，剩余不足 20 张时按实际张数画
+  drawWallThumb(ctx, remaining, PANEL_W / 2, 52);
 
   ctx.fillStyle = TEXT;
   ctx.font = `bold 16px ${FONT}`;
-  ctx.fillText(`${windLabel(state?.roundWind)}风 第${state?.roundNumber ?? 1}局`, cx, y + 64);
+  ctx.fillText(`${windLabel(state?.roundWind)}风 第${state?.roundNumber ?? 1}局`, PANEL_W / 2, 92);
 
   const chipW = (PANEL_W - 24 - 8) / 2;
-  const chipH = 22;
+  const chipH = 24;
   const turn = typeof state?.turn === 'number' ? state.turn : -1;
 
   for (let seat = 0; seat < 4; seat++) {
     const p = players[seat];
     if (!p) continue;
-    const chipX = x + 12 + (seat % 2) * (chipW + 8);
-    const chipY = y + 78 + Math.floor(seat / 2) * (chipH + 4);
+    const chipX = 12 + (seat % 2) * (chipW + 8);
+    const chipY = 106 + Math.floor(seat / 2) * (chipH + 4);
     const isTurn = seat === turn;
 
     ctx.save();
@@ -297,16 +408,83 @@ function drawCenterPanel(
     ctx.stroke();
     ctx.restore();
 
+    ctx.textAlign = 'left';
     ctx.fillStyle = isTurn ? THEME.gold : TEXT;
     ctx.font = `bold 13px ${FONT}`;
     ctx.fillText(
       `${p.isDealer ? '庄' : ''}${nameOf(p, seat)} ${scoreOf(p)}`,
-      chipX + chipW / 2,
+      chipX + 8,
       chipY + chipH / 2 + 1,
     );
+
+    // 右侧标注「手牌 N / 已打 M」，让四家张数一眼可见
+    const disc = tilesOf(p?.discarded).length;
+    ctx.textAlign = 'right';
+    ctx.font = `bold 12px ${FONT}`;
+    ctx.fillStyle = 'rgba(247, 242, 226, 0.85)';
+    ctx.fillText(`手${remainingTiles(p)} 打${disc}`, chipX + chipW - 8, chipY + chipH / 2 + 1);
+  }
+
+  // 四家剩余手牌数（手牌 + 副露）：座次相对本家排列
+  const countChipH = 22;
+  const countGap = 6;
+  const countChipW = (PANEL_W - 24 - countGap * 3) / 4;
+  for (let i = 0; i < 4; i++) {
+    const seat = (humanSeat + i) % 4;
+    const n = remainingTiles(players[seat]);
+    const chipX = 12 + i * (countChipW + countGap);
+    const chipY = 166;
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+    roundRect(ctx, chipX, chipY, countChipW, countChipH, 5);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 1;
+    roundRect(ctx, chipX, chipY, countChipW, countChipH, 5);
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `bold 12px ${FONT}`;
+    ctx.fillStyle = n < 13 ? THEME.gold : TEXT;
+    ctx.fillText(`${SEAT_LABELS[i]} ${n} 张`, chipX + countChipW / 2, chipY + countChipH / 2 + 1);
   }
 
   ctx.restore();
+}
+
+/**
+ * 牌墙缩略图：在中央面板里用一排小牌背表达「牌墙还有多厚」。
+ * 真实余牌数由上方的大号数字表达，缩略图最多画 20 张（2 行 × 10 张），
+ * 剩余不足 20 张时按实际张数画，少画而不是画满再涂掉。
+ */
+function drawWallThumb(ctx: CanvasRenderingContext2D, remaining: number, cx: number, topY: number): void {
+  const tw = TILE_W * WALL_TILE_SCALE;
+  const th = TILE_H * WALL_TILE_SCALE;
+  const gap = 1;
+  const shown = Math.min(remaining, WALL_PER_ROW * WALL_MAX_ROWS);
+  if (shown <= 0) return;
+
+  const rows = Math.ceil(shown / WALL_PER_ROW);
+  const rowWidth = WALL_PER_ROW * tw + (WALL_PER_ROW - 1) * gap;
+  const startX = cx - rowWidth / 2;
+
+  for (let i = 0; i < shown; i++) {
+    const row = Math.floor(i / WALL_PER_ROW);
+    const k = i % WALL_PER_ROW;
+    const x = startX + k * (tw + gap);
+    const y = topY + row * (th + gap);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(WALL_TILE_SCALE, WALL_TILE_SCALE);
+    // 牌背：暗红底 + 金色描边
+    ctx.fillStyle = THEME.tileBack;
+    ctx.fillRect(0, 0, TILE_W, TILE_H);
+    ctx.strokeStyle = 'rgba(201, 162, 39, 0.85)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, TILE_W - 2, TILE_H - 2);
+    ctx.restore();
+  }
 }
 
 function drawScoreList(
@@ -403,6 +581,7 @@ export function drawTable(
     const p = players[seat];
     const hand = tilesOf(p?.hand);
     const faceUp = seat === humanSeat;
+    const rest = remainingTiles(p);
 
     if (seat === 0) {
       const startX = handRowStartX(g.W, hand.length);
@@ -411,18 +590,38 @@ export function drawTable(
         drawMelds(ctx, p?.melds, startX, g.meldY);
         drawHandRow(ctx, hand, faceUp, selected, startX, g.handY);
       }
+      // 张数标在本家手牌行右侧（取两种布局里更靠右的右端，保证不压住牌面）
+      if (hand.length > 0) {
+        const endX = Math.max(
+          handRowEndX(g.W, hand.length),
+          humanHandEndX(g.W, hand.length, handTsGap(cw)),
+        );
+        drawCountTag(ctx, endX + 12, g.handY + TILE_H / 2, rest, 'left');
+      }
     } else if (seat === 2) {
       drawHandRow(ctx, hand, faceUp, null, handRowStartX(g.W, hand.length), g.topHandY);
+      // 对家（上方横排）手牌行右侧标张数
+      if (hand.length > 0) {
+        drawCountTag(ctx, handRowEndX(g.W, hand.length) + 12, g.topHandY + TILE_H / 2, rest, 'left');
+      }
     } else if (seat === 1) {
       drawHandColumn(ctx, hand, faceUp, null, g.rightHandCx, g.H);
+      // 下家（右侧竖排）手牌列上方竖排标张数
+      if (hand.length > 0) {
+        drawVerticalCountTag(ctx, g.rightHandCx, handColumnTopY(g.H, hand.length) - 6, rest);
+      }
     } else {
       drawHandColumn(ctx, hand, faceUp, null, g.leftHandCx, g.H);
+      // 上家（左侧竖排）手牌列上方竖排标张数
+      if (hand.length > 0) {
+        drawVerticalCountTag(ctx, g.leftHandCx, handColumnTopY(g.H, hand.length) - 6, rest);
+      }
     }
 
     poolSlots[seat] = drawPool(ctx, g, seat, tilesOf(p?.discarded));
   }
 
-  drawCenterPanel(ctx, state, players, g);
+  drawCenterPanel(ctx, state, players, g, humanSeat);
   drawScoreList(ctx, players, 24, g.H - 20);
   drawMessage(ctx, message, g.W / 2, g.H - 20);
 
