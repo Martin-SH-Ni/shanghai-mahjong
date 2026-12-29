@@ -41,6 +41,10 @@ export interface PlayerState {
   lockedTiles: Tile[];
   knockedTiles?: Tile[];
   knockDrawnTile?: Tile;
+  /** 敲牌时「立起来」的那张牌（视觉标记用）：锁定手牌里代表敲牌状态的一张 */
+  knockStandingTile?: Tile;
+  /** 敲牌动作发生的时刻（毫秒时间戳），供渲染层做立牌动画的起始时间 */
+  knockAt?: number;
   /** 当前摸到的牌 */
   drawnTile?: Tile;
 }

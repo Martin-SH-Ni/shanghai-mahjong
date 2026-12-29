@@ -186,6 +186,40 @@ export function isReadyHand(hand: Tile[], meldCount: number): boolean {
   return false;
 }
 
+/** 同点数时的花色优先级：万 > 筒 > 条 */
+const SUIT_PRIORITY: Record<string, number> = { m: 3, p: 2, s: 1 };
+
+function suitPriority(t: Tile): number {
+  const p = SUIT_PRIORITY[suitOf(t)];
+  return p === undefined ? 0 : p;
+}
+
+/**
+ * 挑出敲牌时要「立起来」的那张牌。完全确定性、无随机数，与传入手牌的顺序无关：
+ * 1. 优先字牌（z1..z7）；有多张字牌时取点数最大的一张（z7 > z6 > ... > z1）
+ * 2. 没有字牌时取数牌里点数最大的一张；点数相同按花色 万 > 筒 > 条（m9 > p9 > s9）
+ * 3. 兜底：手牌第一张；手牌为空返回 undefined
+ */
+export function pickStandingTile(hand: Tile[]): Tile | undefined {
+  if (hand.length === 0) return undefined;
+  let bestHonor: Tile | undefined;
+  let bestSuited: Tile | undefined;
+  for (const t of hand) {
+    const r = rankOf(t);
+    if (isHonor(t)) {
+      if (bestHonor === undefined || r > rankOf(bestHonor)) bestHonor = t;
+      continue;
+    }
+    if (bestSuited === undefined) {
+      bestSuited = t;
+      continue;
+    }
+    const br = rankOf(bestSuited);
+    if (r > br || (r === br && suitPriority(t) > suitPriority(bestSuited))) bestSuited = t;
+  }
+  return bestHonor ?? bestSuited ?? hand[0];
+}
+
 /** 执行敲牌：锁定当前手牌快照 */
 export function executeKnock(state: GameState, seat: number): boolean {
   if (!canKnock(state, seat)) return false;
@@ -194,5 +228,7 @@ export function executeKnock(state: GameState, seat: number): boolean {
   p.lockedTiles = p.hand.slice();
   p.knockedTiles = p.hand.slice();
   p.knockDrawnTile = undefined;
+  p.knockStandingTile = pickStandingTile(p.hand);
+  p.knockAt = Date.now();
   return true;
 }

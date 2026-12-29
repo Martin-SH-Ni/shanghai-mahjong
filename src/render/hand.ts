@@ -64,6 +64,15 @@ const TILE_MELD_GAP = 2;
 /** `tile.ts` 中 `drawMeld` 内部的缩放 */
 const TILE_MELD_SCALE = 0.8;
 
+/** 敲牌立牌动画时长（毫秒） */
+export const KNOCK_ANIM_MS = 520;
+
+/** 立起来的牌最终倾斜角（弧度）：约 11.5 度 */
+const STAND_TILT = 0.2;
+
+/** 立起来的牌最终抬起的高度（CSS 像素） */
+const STAND_LIFT = 18;
+
 export interface HandUi {
   /** 当前选中的手牌下标（null = 未选中） */
   selectedIndex: number | null;
@@ -166,6 +175,35 @@ function clampSeat(seat: unknown): number {
   const s = Math.trunc(num(seat, 0));
   if (s < 0 || s > 3) return 0;
   return s;
+}
+
+/**
+ * 敲牌立牌动画进度：0 = 刚敲完（牌还平躺），1 = 动画结束（牌完全立起）。
+ *
+ * - `knockAt` 为 undefined（或不是有限数值）→ 返回 1（已经完成，牌是立着的）
+ * - 否则 `elapsed = now - knockAt`，`t = clamp(elapsed / KNOCK_ANIM_MS, 0, 1)`，
+ *   用缓出曲线 `1 - (1 - t) ** 3`（前快后慢）后返回
+ * - `now` 省略时用 `Date.now()`
+ */
+export function knockAnimProgress(knockAt?: number, now?: number): number {
+  if (!finite(knockAt)) return 1;
+  const cur = finite(now) ? now : Date.now();
+  const elapsed = cur - knockAt;
+  const t = Math.min(1, Math.max(0, elapsed / KNOCK_ANIM_MS));
+  return 1 - (1 - t) ** 3;
+}
+
+/**
+ * 本家（或指定座位）敲牌立牌动画是否还没播完。
+ * 条件：玩家已敲牌、`knockAt` 有值，且 `now - knockAt < KNOCK_ANIM_MS`。
+ */
+export function knockAnimActive(state: GameState, humanSeat: number, now?: number): boolean {
+  const player = playerOf(state, humanSeat);
+  if (!player || player.knocked !== true) return false;
+  const knockAt = player.knockAt;
+  if (!finite(knockAt)) return false;
+  const cur = finite(now) ? now : Date.now();
+  return cur - knockAt < KNOCK_ANIM_MS;
 }
 
 function getCanvas(ctx: CanvasRenderingContext2D): HTMLCanvasElement | null {
@@ -556,9 +594,14 @@ export function drawHand(ctx: CanvasRenderingContext2D, state: GameState, ui: Ha
     // 4）本家手牌（最后画，保证盖在副露/弃牌之上）
     const knocked = !!player?.knocked;
     const locked = new Set<string>(tilesOf(player?.lockedTiles));
+    // 敲牌时「立起来」的那张牌：只在手牌里找到它时才单独画（没敲牌 → -1，整段逻辑不生效）
+    const standing = player?.knockStandingTile;
+    const standingHandIndex = standing ? hand.indexOf(standing) : -1;
     // 4a）手牌行：用 handIndex 取牌（显示序号与 hand 下标不再一一对应）
     for (const rect of rects) {
       if (rect.drawn) continue;
+      // 立起来的那张牌单独画（见 4c），这里跳过，避免重影
+      if (standingHandIndex >= 0 && rect.handIndex === standingHandIndex) continue;
       const tile = hand[rect.handIndex];
       if (tile === undefined) continue;
       const selected = rect.lift > 0;
@@ -579,6 +622,34 @@ export function drawHand(ctx: CanvasRenderingContext2D, state: GameState, ui: Ha
       const isLocked = knocked && locked.has(tile);
       drawDrawnTile(ctx, tile, rect, knocked && !isLocked);
       if (isLocked) drawLockBadge(ctx, rect.x, rect.y, rect.w);
+    }
+    // 4c）敲牌时「立起来」的那张牌：抬起 + 绕底边中心旋转 + 金色光晕（只是视觉，命中区域不变）
+    if (standingHandIndex >= 0) {
+      const rect = rects.find((r) => !r.drawn && r.handIndex === standingHandIndex);
+      const tile = hand[standingHandIndex];
+      if (rect && tile !== undefined) {
+        const progress = knockAnimProgress(player?.knockAt);
+        const isLocked = knocked && locked.has(tile);
+        ctx.save();
+        // 支点 = 牌底边中心；整体抬起 STAND_LIFT * progress，再逆时针倾斜 STAND_TILT * progress
+        ctx.translate(rect.x + rect.w / 2, rect.y + rect.h - STAND_LIFT * progress);
+        ctx.rotate(-STAND_TILT * progress);
+        ctx.translate(-rect.w / 2, -rect.h);
+        // 被宣告的牌：不暗、不抬起选中态
+        drawTile(ctx, tile, 0, 0, { selected: false, dimmed: false });
+        // 金色光晕描边：强度随进度增强
+        ctx.save();
+        ctx.strokeStyle = THEME.gold;
+        ctx.shadowColor = THEME.gold;
+        ctx.shadowBlur = 4 + 10 * progress;
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, -1.5, -1.5, TILE_W + 3, TILE_H + 3, 5);
+        ctx.stroke();
+        ctx.restore();
+        // 敲牌锁定的牌都该有锁
+        if (isLocked) drawLockBadge(ctx, 0, 0, TILE_W);
+        ctx.restore();
+      }
     }
   } finally {
     ctx.restore();

@@ -46,6 +46,8 @@ export class Game {
       p.discarded = [];
       p.knocked = false;
       p.lockedTiles = [];
+      p.knockStandingTile = undefined;
+      p.knockAt = undefined;
       p.isDealer = p.seat === st.dealer;
     }
     st.pendingDiscard = undefined;
@@ -310,7 +312,7 @@ export class Game {
     const next: GameState = createGame(st.rules, nextSeed);
     next.dealer = dealer;
     next.roundNumber = st.roundNumber + 1;
-    next.players = st.players.map((p, i) => ({ ...p, hand: [], melds: [], discarded: [], knocked: false, lockedTiles: [], isDealer: i === dealer }));
+    next.players = st.players.map((p, i) => ({ ...p, hand: [], melds: [], discarded: [], knocked: false, lockedTiles: [], knockStandingTile: undefined, knockAt: undefined, isDealer: i === dealer }));
     next.dealerRepeat = st.dealerRepeat;
     this.state = next;
     deal(next);

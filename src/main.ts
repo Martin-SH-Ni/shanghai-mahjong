@@ -13,7 +13,7 @@ import type { Action, GameState } from './game/state';
 import { chooseCall, chooseDiscard } from './ai/discard';
 import { DEFAULT_RULES, YAKU_NAMES } from './rules/ruleset';
 import { Renderer } from './render/index';
-import { canvasCssSize, layoutHand, type HandUi } from './render/hand';
+import { canvasCssSize, knockAnimActive, layoutHand, type HandUi } from './render/hand';
 import { Hud, type HudOption, type HudResultRow } from './ui/hud';
 import { InputController, type InputHandlers } from './ui/input';
 import { Sound } from './audio/sound';
@@ -156,6 +156,11 @@ function main(): void {
       handUi,
     );
     input.setState(st);
+
+    // 敲牌立牌动画：动画未结束时继续请求下一帧，保证动画连贯播放
+    if (knockAnimActive(state(), HUMAN)) {
+      scheduleRender();
+    }
   }
 
   function updateHud(): void {
@@ -181,6 +186,9 @@ function main(): void {
       switch (e.type) {
         case 'draw':
           sound.play('draw');
+          break;
+        case 'knock':
+          sound.play('draw');   // 没有专门的 knock 音效，借用 draw 的音效
           break;
         case 'discard':
           sound.play('discard');
@@ -586,9 +594,11 @@ function main(): void {
       return;
     }
     if (st.phase === 'meldCall') declined.add(HUMAN); // 人类已表态，本轮不再询问
+    const isKnock = (opt.action as { type?: string } | null)?.type === 'knock';
     const res = game.perform(HUMAN, opt.action);
     if (res) pendingResult = res;
-    setHint('');
+    // 敲牌宣告后（还没摸牌）立刻给出提示：手牌已锁定，只有本回合摸到的牌才能打
+    setHint(isKnock ? '已敲牌！原 13 张已锁定，本回合摸到的牌才能打' : '');
     updateHud();
     scheduleRender();
   }
