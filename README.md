@@ -19,6 +19,10 @@
 | 单文件网页 | [`release/上海敲麻.html`](release/上海敲麻.html) | 下载后双击，浏览器直接开局 |
 | macOS 应用 | [`release/上海敲麻-mac.zip`](release/上海敲麻-mac.zip) | 解压得到 `上海敲麻.app`，双击启动 |
 | 应用内资源 | [`release/上海敲麻.app`](release/上海敲麻.app) | 已打包好的 `.app` 目录 |
+| 单文件网页（Release 直链） | [shanghai-mahjong.html](https://github.com/Martin-SH-Ni/shanghai-mahjong/releases/download/v1.0.0/shanghai-mahjong.html) | GitHub Release v1.0.0 附件，下载后双击，浏览器直接开局 |
+| macOS 应用 zip（Release 直链） | [shanghai-mahjong-mac.zip](https://github.com/Martin-SH-Ni/shanghai-mahjong/releases/download/v1.0.0/shanghai-mahjong-mac.zip) | GitHub Release v1.0.0 附件，解压得到 `.app`，双击启动 |
+
+也可以直接打开 https://github.com/Martin-SH-Ni/shanghai-mahjong/releases/tag/v1.0.0 下载页。
 
 单文件版把全部逻辑（渲染 / 规则引擎 / AI / 音效）内联进一个 HTML，
 **零依赖、零外部请求**，双击后离线可玩。
