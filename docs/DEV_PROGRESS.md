@@ -15,6 +15,19 @@
       无头浏览器实测：1280×800 / 1280×720 / 1920×1080 / 1024×768 四种视口均无 console error，
       点击命中 100%，AI 自动出牌正常，和牌结算面板正常
 - [x] 阶段7：交付物（README.md + run.sh + package.json scripts）+ 顶部 HUD 压牌修复 —— **全部完成**
+- [x] 阶段8：回测统计 —— 修复 nextRound 牌墙重复/敲牌状态残留 + `scripts/backtest.ts` + 5 项回归测试（commit `ed53482`）
+
+## 阶段8 已完成清单（commit `ed53482`）
+
+- [x] `src/game/engine.ts` `nextRound()` 牌墙种子派生（原 `st.seed` 原值不变 → 每局牌墙完全相同 → 回测统计失真）
+- [x] `src/game/engine.ts` `nextRound()` 清零 `knocked` / `lockedTiles`（原先被展开运算符跨局复制）
+- [x] `scripts/backtest.ts` 回测脚本（座位收益表 / 番型分布 / 和牌方式 / 点炮统计 / 庄闲对比 / 敲牌率 / 生效规则）
+- [x] `tests/round-wall.test.ts` 5 项回归测试（牌墙互异 / 可复现 / 敲牌清零 / 分数保留 / 庄家轮转）
+
+**回测用法**：`npx tsx scripts/backtest.ts 500`（局数可调），末尾输出 `BACKTEST_DONE`。
+**回测基线（500 局默认档）**：和牌率 98.6%（流局 7）/ 平均番数 1.04 / 庄家每局均值 +0.21 vs 闲家 -0.07 /
+平胡 99.8% / 敲牌率 10.1% / 四家总分守恒为 0 / 同种子两次运行输出完全一致。
+
 
 ## 阶段5/6 已完成清单（全部已提交）
 
@@ -31,7 +44,17 @@
 
 ## 下一步（巡回任务执行入口）
 
-**项目已完工。无待办开发任务。**
+**阶段 8 完成。下一步建议做「规则档对比分析」：**
+用 `scripts/backtest.ts` 的三档输出做横向对比表，量化 `mustMeld` / `minFanToWin` / `ronMode` /
+`scoring.dealerMultiplier` / `knockFan` 各自对「庄家优势 / 和牌率 / 平均番数」的影响，
+找出哪些开关是真正有区分度的、哪些改了等于没改。
+建议新建 `scripts/backtest_matrix.ts`：遍历 RuleSet 关键开关的组合（每个开关单独变，其余固定），
+输出对比表（开关 / 和牌率 / 平均番数 / 庄家每局均值 / 闲家每局均值 / 敲牌率）。
+
+**其余待办（可选）**：
+- 回测脚本逐局日志太吵 → 加 `--quiet` 开关（只在汇总时打印）
+- 番型统计可加「番数直方图」（1番/2番/3-5番/6-8番/9+）
+- 「幺鸡 = 1筒/9筒」概念仍未进实现（`isTerminal`/`isSimple` 工具函数已存在，但无对应番型）
 
 完工核验记录（2026-12-29）：
 - `npx tsc --noEmit` → TSC_OK
