@@ -94,6 +94,8 @@ function main(): void {
   const declined = new Set<number>();
   let options: OptionEntry[] = [];
   let optionsKey = '';
+  /** 上一帧人类手牌的拼接签名（用来判断手牌是否变化） */
+  let lastHumanHandSig = '';
 
   const state = (): GameState => game.state;
 
@@ -307,6 +309,7 @@ function main(): void {
     trackedPending = null;
     declined.clear();
     handUi.selectedIndex = null;
+    lastHumanHandSig = '';
     lastFan = [0, 0, 0, 0];
     hideOptions();
     hud.hideResult();
@@ -472,7 +475,10 @@ function main(): void {
 
   /** 轮到人类出牌：提示 + 自己回合可用的自摸/杠选项 */
   function showHumanTurn(): void {
-    handUi.selectedIndex = null;
+    const hand = state().players[HUMAN]?.hand ?? [];
+    const sig = hand.join(',');
+    if (sig !== lastHumanHandSig) handUi.selectedIndex = null; // 手牌变了才清空选中
+    lastHumanHandSig = sig;
     const selfOpts = humanSelfOptions();
     if (selfOpts.length > 0) {
       showOptions(selfOpts);
