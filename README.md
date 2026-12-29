@@ -73,6 +73,37 @@
 | `shape-edge.test.ts` | 牌型判定的边界正确性 | `src/rules/yaku.ts` |
 | `regression.test.ts` | 向听数、荣和、发牌、副露、端到端 | 多模块 |
 
+## 回测
+
+`scripts/backtest.ts` 让 4 个 AI 自动打若干局，统计收益 / 番型 / 点炮分布。位置参数依次是「局数」「种子」，其余用 `--` 选项。
+
+| 场景 | 命令 | 说明 |
+| --- | --- | --- |
+| 快速烟雾测试（5 局） | `npx tsx scripts/backtest.ts 5` | 跑通流程用 |
+| 常规回测（200 局，默认档） | `npx tsx scripts/backtest.ts 200` | 局数缺省 200，档位缺省默认档 |
+| 指定种子 | `npx tsx scripts/backtest.ts 200 12345` | 种子缺省 20261229；同种子两次跑结果完全一致，可复现实验 |
+| 跑不同规则档 | `npx tsx scripts/backtest.ts 200 --preset=宽松档`<br>`npx tsx scripts/backtest.ts 200 --preset=默认档`<br>`npx tsx scripts/backtest.ts 200 --preset=严档` | 可选：宽松档 / 默认档 / 严档 |
+| 自定义规则文件 | `npx tsx scripts/backtest.ts 200 --rules=./rules/my.json` | JSON 字段与 `RuleSet` 一致，缺省字段用默认值补齐；优先于 `--preset` |
+| 静默模式 | `npx tsx scripts/backtest.ts 200 --quiet` | 只打汇总，不逐局打 |
+
+### 输出解读
+
+输出共四段（均带 `=====` 分隔），依次是「生效规则」「总体」「座位收益」「番型分布」，末尾打印 `BACKTEST_DONE` 表示完成。
+
+| 输出项 | 含义 |
+| --- | --- |
+| 座位收益表 | 列为 总分 / 每局均值 / 和牌率 / 庄家局数；「庄家每局平均分」为正说明庄家优势存在 |
+| `四家总分之和：0` | 结算守恒；出现 `⚠️ 分数不守恒` 说明结算有 bug |
+| `引擎分数交叉校验：一致` | 脚本统计与引擎内部分数一致；不一致会打印警告和次数 |
+| 番型占比 | 分母是和牌局数，不是总局数 |
+
+### 常见问题
+
+| 现象 | 说明 |
+| --- | --- |
+| 同一局牌墙重复 | 已被 `tests/round-wall.test.ts` 回归覆盖 |
+| 换局后敲牌状态残留 | 同上，已被 `tests/round-wall.test.ts` 回归覆盖 |
+
 ## 玩法规则
 
 ### 基础规则
