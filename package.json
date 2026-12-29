@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "sim": "tsx scripts/simulate.ts"
+    "sim": "tsx scripts/simulate.ts",
+    "simulate": "npx tsx scripts/simulate.ts 50",
+    "start": "./run.sh"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

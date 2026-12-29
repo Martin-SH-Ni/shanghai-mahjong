@@ -20,17 +20,44 @@ cd "$PROJ" || exit 1
 NOW=$(date +%s)
 
 # ---------- 1. 完工判定 ----------
-# 判定条件放宽：入口存在 + UI 层存在 + 生产构建通过。
-# 不按具体文件名硬编码，避免 OC 换命名后永远判不完工。
+# 完工 = 阶段 7 交付物齐全 + 生产构建通过。
+# 2026-12-29 修正：旧判定只看「main.ts 存在 + src/ui 非空 + vite build 通过」，
+# 结果阶段 7b 的 README/run.sh/scripts/HUD 修复全没做，却已被误判为「已完工」而永久停手。
+# 现在改为按交付物清单逐项检查，缺任何一项都不算完工。
 DONE=0
-if [ -f src/main.ts ] && [ -d src/ui ] && [ -n "$(ls -A src/ui 2>/dev/null)" ]; then
+MISSING=""
+for f in \
+  src/main.ts \
+  README.md \
+  run.sh \
+  package.json
+do
+  [ -f "$f" ] || MISSING="$MISSING $f"
+done
+# scripts 必须含 start / simulate
+if [ -f package.json ]; then
+  grep -q '"start"' package.json || MISSING="$MISSING scripts.start"
+  grep -q '"simulate"' package.json || MISSING="$MISSING scripts.simulate"
+fi
+# run.sh 必须可执行
+if [ -f run.sh ]; then
+  [ -x run.sh ] || MISSING="$MISSING run.sh(not-executable)"
+fi
+# README 必须有实质内容（番型表至少 10 行）
+if [ -f README.md ]; then
+  [ "$(grep -c '^| ' README.md 2>/dev/null)" -ge 10 ] || MISSING="$MISSING README.md(too-short)"
+fi
+
+if [ -z "$MISSING" ]; then
   if timeout 300 npx vite build >/dev/null 2>&1; then
     DONE=1
+  else
+    MISSING="vite-build-failed"
   fi
 fi
 
 if [ "$DONE" = "1" ]; then
-  echo "$(date '+%F %T') 项目已完工（main.ts + src/ui + vite build 通过），停止看护。" >> "$LOG/watchdog.log"
+  echo "$(date '+%F %T') 项目已完工（交付物齐全 + vite build 通过），停止看护。" >> "$LOG/watchdog.log"
   exit 0
 fi
 
@@ -85,15 +112,44 @@ if [ "$BASE" -gt 0 ] && [ $(( NOW - BASE )) -lt "$COOLDOWN" ]; then
 fi
 
 # ---------- 4. 选择任务书 ----------
+# 2026-12-29：阶段 7b 已拆成单文件任务（S7-A/B/C），一文件一任务，OC 最稳。
+# 关键：必须跳过「已完成」的任务书，否则 watchdog 会永远重复派发同一个任务、
+# 反复重拉 OC 烧配额。这里用交付物存在性作为「已完成」的判据。
+task_done() {
+  case "$1" in
+    docs/_task_s7_a_table.md)
+      grep -q 'TOP_HAND_MARGIN' src/render/table.ts 2>/dev/null ;;
+    docs/_task_s7_b_readme.md)
+      [ -f README.md ] && [ "$(grep -c '^| ' README.md 2>/dev/null)" -ge 10 ] ;;
+    docs/_task_s7_c_run.md)
+      grep -q '"start"' package.json 2>/dev/null && [ -x run.sh ] ;;
+    docs/_task_stage7b.md)
+      # 阶段 7b 已被 S7-A/B/C 拆解覆盖，视为已完成
+      true ;;
+    *)
+      false ;;
+  esac
+}
+
 TASK=""
 for f in \
+  docs/_task_s7_a_table.md \
+  docs/_task_s7_b_readme.md \
+  docs/_task_s7_c_run.md \
+  docs/_task_stage7b.md \
   docs/_task_render_finish.md \
   docs/_task_ui.md \
   docs/_task_render.md \
   docs/_task_finish.md \
   docs/MAIN_SPEC.md
 do
-  if [ -f "$f" ]; then TASK="$f"; break; fi
+  [ -f "$f" ] || continue
+  if task_done "$f"; then
+    echo "$(date '+%F %T') 任务书 $f 已完成，跳过。" >> "$LOG/watchdog.log"
+    continue
+  fi
+  TASK="$f"
+  break
 done
 
 if [ -z "$TASK" ]; then

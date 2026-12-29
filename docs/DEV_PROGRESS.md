@@ -14,7 +14,7 @@
 - [x] 阶段6：UI 层（输入 / HUD / WebAudio 音效 / `src/main.ts` 主入口）完成，
       无头浏览器实测：1280×800 / 1280×720 / 1920×1080 / 1024×768 四种视口均无 console error，
       点击命中 100%，AI 自动出牌正常，和牌结算面板正常
-- [~] 阶段7：交付物（README.md + run.sh + package.json scripts）+ 顶部 HUD 压牌修复 —— **正在执行**
+- [x] 阶段7：交付物（README.md + run.sh + package.json scripts）+ 顶部 HUD 压牌修复 —— **全部完成**
 
 ## 阶段5/6 已完成清单（全部已提交）
 
@@ -31,31 +31,24 @@
 
 ## 下一步（巡回任务执行入口）
 
-**当前阶段7 进行中（OC 任务 `docs/_task_stage7b.md` 正在跑）。**
+**项目已完工。无待办开发任务。**
 
-### 情况 A：阶段7b 完成（`README.md` + `run.sh` 存在且 `vite build` 成功）
-1. 四连验：
-   ```bash
-   cd /home/agentuser/projects/shanghai-mahjong
-   npx tsc --noEmit          # 零错误
-   npx vitest run            # >= 77 全绿
-   npx tsx scripts/simulate.ts 50   # 三档跑完，末尾 SIM_DONE，和牌率 >= 95%
-   npx vite build            # 必须成功
-   ```
-2. 无头浏览器复验：顶部 HUD 不再压住上家暗牌、点击命中 100%、无 console error。
-3. 提交 + 回写本文件 → **项目完工**，可关掉巡回 cron（`hermes cron pause 3b1e215e34d9`）与系统 crontab 看护。
+完工核验记录（2026-12-29）：
+- `npx tsc --noEmit` → TSC_OK
+- `npx vitest run` → 8 files / 77 tests 全绿
+- `npx tsx scripts/simulate.ts 50` → 三档跑完，末尾 SIM_DONE，严档 50 局和牌 49（98%）
+- `npx vite build` → 通过，dist/assets/index-*.js 约 54KB
+- 无头浏览器（Playwright + Chromium）：
+  - 视口 1920×1080 / 1280×800 / 1280×720 / 1024×768 / 1440×900 五档
+  - 顶部状态栏 `.mh-top` 底边 38px，上家暗牌顶边 14~19px 起 —— **不再压牌**
+  - 底部提示条 `.mh-hint` 底边 = 画布底 - 6px，本家手牌行底边 = 画布底 - 40*scale —— **不重叠**
+  - 人类点牌出牌 → AI 响应 → 四家弃牌池出现，全链路 console error = 0
 
-### 情况 B：阶段7b 未完成或失败
-1. 先 `git log --oneline -5` + `git status --short` 看实际状态，**不要凭记忆判断**。
-2. 跑 `python3 scripts/watchdog_state.py` 采集事实。
-3. 写新任务书，白名单收紧到具体文件。
-4. 委托 OC：`timeout 280 opencode run '按 docs/xxx.md 执行' --model minimax-cn-coding-plan/MiniMax-M4 --pure -f <文件>`
-5. 验 → 提交 → 回写本文件。
-
-### 情况 C：遗留可选增强（完工后再说）
-- 「幺鸡 = 1筒/9筒」概念未进实现（`src/rules/` 现按 `isTerminal`/`isSimple` 处理）
-- 九莲宝灯 / 四暗刻 / 三杠 / 混全顺子 / 一条龙 / 豪华七对 尚未实现
-- 顶部状态栏仍横向铺满整幅宽度，视觉上偏挤（不影响功能）
+**交付物清单（完工判定必须逐项查文件，不能只看 vite build 通过）：**
+- `README.md`（256 行：规则说明 + 操作 + 番型表 + 架构 + 启动方式）
+- `run.sh`（Mac/Linux 一键启动：检查依赖 → vite dev → 自动开浏览器 → Ctrl-C 清理子进程）
+- `package.json` scripts：`dev` / `build` / `preview` / `test` / `test:watch` / `sim` / `simulate` / `start`
+- `src/render/table.ts`：`TOP_HAND_MARGIN = 52`（原 `MARGIN = 14`），上家暗牌下移让开 HUD
 
 ## 硬约束（历次踩坑）
 

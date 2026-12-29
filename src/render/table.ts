@@ -18,6 +18,7 @@ export interface TableUi {
 /** 布局基准宽度：所有坐标按 canvasW / BASE_W 等比缩放 */
 const BASE_W = 1280;
 const MARGIN = 14;
+const TOP_HAND_MARGIN = 52;
 const HAND_GAP = TILE_W - 2;
 const POOL_GAP = TILE_W - 2;
 const POOL_PER_ROW = 6;
@@ -126,7 +127,7 @@ function makeGeom(W: number, H: number): Geom {
   const meldY = handY - MELD_BLOCK_H - 8;
   const pool0Y = meldY - TILE_H - 6;
   const poolRowW = (POOL_PER_ROW - 1) * POOL_GAP + TILE_W;
-  const topHandY = MARGIN;
+  const topHandY = TOP_HAND_MARGIN;
   const leftHandCx = MARGIN + TILE_H / 2;
   const rightHandCx = W - MARGIN - TILE_H / 2;
   const sideColH = (POOL_PER_ROW - 1) * POOL_GAP + TILE_W;
