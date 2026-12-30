@@ -1,0 +1,187 @@
+项目根：/home/agentuser/projects/shanghai-mahjong
+
+只允许修改 1 个文件：src/render/tile.ts
+禁止：修改任何其它文件、禁止改 TILE_W / TILE_H / SOU_LAYOUTS / SOU_BARS / PIN_LAYOUTS、禁止加依赖、禁止改 drawFaceBase / drawMan / drawPin / drawHonor / drawBack。
+
+任务：用下面的代码整体替换 src/render/tile.ts 里现有的 drawBamboo 函数 和 drawSou 函数。
+（drawBamboo 从 "function drawBamboo(" 那一行开始，到它结束的 "}" 结束；
+ drawSou 从 "function drawSou(" 那一行开始，到它结束的 "}" 结束。
+ 两个函数是连续的，中间只有 drawBamboo 的结尾 和 drawSou 的开头，中间有空行。
+ 把这两段整体替换成下面这一整段，其它任何地方都不要动。）
+
+替换代码（从 `/** 条子：立体竹节 —— 竹身竖向渐变 + 节环 + 竹帽 */` 开始，到 `drawSou` 函数结束）：
+
+/** 条子：立体竹节 —— 竹身竖向渐变 + 节环 + 竹帽 */
+function drawBamboo(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  w: number,
+  h: number,
+  base: string,
+  dark: string,
+  deep: string,
+  ring: string,
+  rings = 1,
+): void {
+  const x = cx - w / 2;
+  const y = cy - h / 2;
+  const r = Math.min(w / 2, h * 0.24);
+  const capH = Math.max(1.5, h * 0.16);
+
+  // 竹身：竖向线性渐变，中间亮两侧暗
+  const grad = ctx.createLinearGradient(x, 0, x + w, 0);
+  grad.addColorStop(0, deep);
+  grad.addColorStop(0.32, base);
+  grad.addColorStop(0.5, '#ffffff');
+  grad.addColorStop(0.62, base);
+  grad.addColorStop(1, deep);
+
+  ctx.save();
+  roundRectPath(ctx, x, y, w, h, r);
+  ctx.clip();
+
+  ctx.fillStyle = grad;
+  ctx.fillRect(x, y, w, h);
+
+  // 上下竹帽（圆头）
+  const capGrad = ctx.createLinearGradient(x, 0, x + w, 0);
+  capGrad.addColorStop(0, deep);
+  capGrad.addColorStop(0.45, dark);
+  capGrad.addColorStop(1, deep);
+  ctx.fillStyle = capGrad;
+  ctx.beginPath();
+  ctx.ellipse(cx, y + capH * 0.5, w / 2, capH * 0.62, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(cx, y + h - capH * 0.5, w / 2, capH * 0.62, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 节环
+  const ringH = Math.max(1.4, h * 0.16);
+  for (let i = 0; i < rings; i++) {
+    const t = rings === 1 ? 0.5 : 0.5 + (i - (rings - 1) / 2) * 0.3;
+    const ry = y + h * t - ringH / 2;
+    ctx.fillStyle = ring;
+    ctx.fillRect(x, ry, w, ringH);
+    ctx.fillStyle = deep;
+    ctx.fillRect(x, ry, w, Math.max(0.6, ringH * 0.26));
+    // 环上细白高光
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.fillRect(x, ry + ringH * 0.28, w, Math.max(0.4, ringH * 0.16));
+  }
+  ctx.restore();
+
+  // 竹身边缘描边
+  ctx.lineWidth = Math.max(0.5, w * 0.1);
+  ctx.strokeStyle = deep;
+  roundRectPath(ctx, x, y, w, h, r);
+  ctx.stroke();
+}
+
+/** 一索：一只可辨识的小鸟（孔雀） */
+function drawBird(ctx: CanvasRenderingContext2D, cx: number, cy: number): void {
+  const s = 1;
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  // 尾羽（红）
+  ctx.fillStyle = RED;
+  ctx.beginPath();
+  ctx.moveTo(1.5 * s, 2 * s);
+  ctx.quadraticCurveTo(6.5 * s, 5 * s, 7.5 * s, 10 * s);
+  ctx.quadraticCurveTo(4 * s, 8 * s, 0.5 * s, 4 * s);
+  ctx.closePath();
+  ctx.fill();
+
+  // 身体（深绿）
+  const bodyGrad = ctx.createLinearGradient(-4 * s, 0, 4 * s, 0);
+  bodyGrad.addColorStop(0, GREEN_DEEP);
+  bodyGrad.addColorStop(0.45, GREEN);
+  bodyGrad.addColorStop(1, GREEN_INK);
+  ctx.fillStyle = bodyGrad;
+  ctx.beginPath();
+  ctx.ellipse(0, 3 * s, 4.2 * s, 7 * s, -0.12, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 翅膀（更暗）
+  ctx.fillStyle = GREEN_INK;
+  ctx.beginPath();
+  ctx.ellipse(-0.6 * s, 4 * s, 2.1 * s, 4.6 * s, 0.25, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 头
+  ctx.fillStyle = GREEN;
+  ctx.beginPath();
+  ctx.arc(-0.4 * s, -6.2 * s, 3.1 * s, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = GREEN_INK;
+  ctx.beginPath();
+  ctx.arc(-0.4 * s, -6.2 * s, 3.1 * s, Math.PI * 0.45, Math.PI * 1.55);
+  ctx.fill();
+
+  // 喙（红）
+  ctx.fillStyle = RED;
+  ctx.beginPath();
+  ctx.moveTo(-3.2 * s, -6.4 * s);
+  ctx.lineTo(-6.6 * s, -5.4 * s);
+  ctx.lineTo(-3.2 * s, -4.6 * s);
+  ctx.closePath();
+  ctx.fill();
+
+  // 眼（白底黑心）
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(-1.6 * s, -7.0 * s, 1.05 * s, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#000000';
+  ctx.beginPath();
+  ctx.arc(-1.8 * s, -7.0 * s, 0.5 * s, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 爪
+  ctx.strokeStyle = '#c8a24a';
+  ctx.lineWidth = 0.7;
+  ctx.beginPath();
+  ctx.moveTo(-1.4 * s, 9.4 * s);
+  ctx.lineTo(-1.4 * s, 11.2 * s);
+  ctx.moveTo(1.4 * s, 9.4 * s);
+  ctx.lineTo(1.4 * s, 11.2 * s);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawSou(ctx: CanvasRenderingContext2D, rank: number, x: number, y: number): void {
+  if (rank === 1) {
+    drawBird(ctx, x + TILE_W / 2, y + TILE_H / 2 - 1);
+    return;
+  }
+
+  const pts = SOU_LAYOUTS[rank];
+  if (!pts) return;
+  const bar = SOU_BARS[rank] ?? [6, 9];
+
+  for (let i = 0; i < pts.length; i++) {
+    const px = x + PAD_X + BOX_W * pts[i][0];
+    const py = y + PAD_TOP + BOX_H * pts[i][1];
+    const isRed = rank === 5 && i === 4;
+    drawBamboo(
+      ctx,
+      px,
+      py,
+      bar[0],
+      bar[1],
+      isRed ? '#c0392b' : GREEN,
+      isRed ? '#8f1616' : GREEN_DEEP,
+      isRed ? '#6b0f0f' : GREEN_INK,
+      isRed ? RED_DEEP : GREEN_DEEP,
+    );
+  }
+}
+
+做完之后：
+1. 确认 src/render/tile.ts 里 drawBamboo 和 drawSou 已被替换，drawBird 已加入，其它函数未变。
+2. 运行 `npx tsc --noEmit`，必须 0 错误。
+3. 运行 `npx vitest run`，必须全部通过。
+4. 最后只输出一行：SOU_ART_DONE
