@@ -1,14 +1,14 @@
 export const THEME = {
   tableBg: '#0d2b23',
   tableEdge: '#c9a227',
-  gold: '#f0c040',
+  gold: '#c8a24a',
   tileFace: '#f7f2e2',
-  tileBack: '#8e1b1b',
+  tileBack: '#7d2126',
   tileSide: '#c9bfa8',
-  ink: '#1a1a1a',
-  red: '#c02020',
-  green: '#1a7a3a',
-  bamboo: '#2e8b57',
+  ink: '#000000',
+  red: '#b93c3c',
+  green: '#004900',
+  bamboo: '#004900',
 };
 
 export function drawTableBackground(ctx: CanvasRenderingContext2D, w: number, h: number): void {
