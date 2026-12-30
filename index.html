@@ -4,6 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>上海敲麻</title>
+    <meta name="description" content="上海敲麻：真实上海敲麻规则、敲牌立牌动画、完整番型" />
+    <!-- 内嵌 favicon（SVG data URI），避免浏览器请求 /favicon.ico 产生 404 -->
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%237d2126'/%3E%3Crect x='10' y='8' width='44' height='48' rx='5' fill='%23f4efe2' stroke='%23c8a24a' stroke-width='2'/%3E%3Ctext x='32' y='46' font-size='30' text-anchor='middle' fill='%23b93c3c' font-family='serif'%3E%E9%BA%BB%3C/text%3E%3C/svg%3E"
+    />
     <style>
       html, body {
         margin: 0;
@@ -12,6 +18,13 @@
         height: 100%;
         background: #06120f;
         overflow: hidden;
+      }
+      /* 移动端：禁止画布上的触摸手势触发页面滚动 / 长按菜单 / 双击缩放 */
+      html, body, #app, #stage, #game {
+        touch-action: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+        -webkit-tap-highlight-color: transparent;
       }
       /* 舞台按 1280×800 布局；实际尺寸由 main.ts 的 fit() 用真实 CSS 宽高缩放（不用 transform） */
       #app {

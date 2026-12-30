@@ -232,3 +232,23 @@ export function executeKnock(state: GameState, seat: number): boolean {
   p.knockAt = Date.now();
   return true;
 }
+
+/**
+ * 听牌时的「待牌列表」：13 张手牌（已听牌）补上哪几张牌能和牌。
+ *
+ * 与 `src/ai/shanten.ts` 的 `waits()` 不同：`waits()` 只处理 14 张手牌，
+ * 对 13 张听牌手牌会返回空数组，所以人类 UI 的听牌提示必须用本函数。
+ *
+ * @param hand       本家暗牌（13 张，已听牌）
+ * @param meldCount  已副露的面子数
+ * @returns 能和牌的牌型列表（已按牌序排列）；不是听牌则返回空数组
+ */
+export function readyWaits(hand: Tile[], meldCount: number): Tile[] {
+  const out: Tile[] = [];
+  const counts = countTiles(hand);
+  for (const t of ALL_TILE_TYPES) {
+    if ((counts.get(t) || 0) >= 4) continue; // 已有 4 张的牌不可能再摸到
+    if (enumerateDecompositions(hand.concat([t]), meldCount).length > 0) out.push(t);
+  }
+  return out;
+}

@@ -15,7 +15,9 @@ echo "[2/4] 生成单文件 HTML…"
 npx tsx scripts/build-single-file.ts
 
 echo "[3/4] 组装 .app 与 zip…"
-rm -rf release
+# 注意：不要 `rm -rf release`——那里同时存放历史版本的 ASCII 资产
+# （shanghai-mahjong-vX.Y.Z.html / -mac-vX.Y.Z.zip），删掉会让旧下载链接失效。
+rm -rf "release/上海敲麻.app"
 mkdir -p "release/上海敲麻.app/Contents/MacOS" "release/上海敲麻.app/Contents/Resources"
 cp "dist-single/上海敲麻.html" "release/上海敲麻.html"
 cp "dist-single/上海敲麻.html" "release/上海敲麻.app/Contents/Resources/上海敲麻.html"
@@ -28,8 +30,8 @@ cat > "release/上海敲麻.app/Contents/Info.plist" <<'PLIST'
   <key>CFBundleName</key><string>上海敲麻</string>
   <key>CFBundleDisplayName</key><string>上海敲麻</string>
   <key>CFBundleIdentifier</key><string>com.local.shanghai-mahjong</string>
-  <key>CFBundleVersion</key><string>1.0.0</string>
-  <key>CFBundleShortVersionString</key><string>1.0.0</string>
+  <key>CFBundleVersion</key><string>1.4.0</string>
+  <key>CFBundleShortVersionString</key><string>1.4.0</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleSignature</key><string>????</string>
   <key>CFBundleExecutable</key><string>上海敲麻</string>

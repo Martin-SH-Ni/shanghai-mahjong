@@ -1,15 +1,23 @@
 /**
- * DOM 版 HUD：顶部状态栏、底部提示、吃碰杠胡操作条、结算面板。
+ * DOM 版 HUD：顶部状态栏、底部提示、吃碰杠胡操作条、结算面板、短暂提示（toast）。
  *
  * 全部用原生 DOM 元素实现（不往 canvas 上画文字），样式内联在本文件里并以
  * `<style>` 注入（不新建 .css 文件）。覆盖层默认 `pointer-events: none`，
  * 只有按钮与结算面板会接收鼠标事件，不影响 canvas 的点击。
+ *
+ * 提示分两条独立通道：
+ * - `setHint`：写底部提示区，长期显示「当前该做什么」等关键信息。
+ * - `showToast`：右上角短暂浮现一条反馈（如「音效已关」），到期自动消失，
+ *   不会覆盖 `setHint` 的内容。
  */
 import type { HudOption, HudResultRow, HudStatus } from './types';
 
 export type { HudOption, HudResultRow, HudStatus } from './types';
 
 const STYLE_ID = 'mh-hud-style';
+
+/** toast 默认显示时长（毫秒） */
+const TOAST_DEFAULT_MS = 1600;
 
 const CSS = `
 .mh-hud {
@@ -65,6 +73,32 @@ const CSS = `
   border-radius: 6px;
   box-shadow: 0 0 0 3px #04100C;
 }
+.mh-toast {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 30;
+  max-width: 46%;
+  padding: 6px 14px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #f7f2e2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: rgba(4, 16, 13, 0.86);
+  border: 1px solid rgba(201, 162, 39, 0.5);
+  border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  display: none;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+.mh-toast.mh-show {
+  display: block;
+  opacity: 1;
+}
 .mh-opts {
   position: absolute;
   left: 50%;
@@ -105,6 +139,8 @@ const CSS = `
   background: #f0c040;
   border-radius: 3px;
 }
+.mh-opt.mh-kind-knock { border-color: #7fe0a0; color: #c9ffd8; }
+.mh-opt.mh-kind-knock:hover { background: rgba(127, 224, 160, 0.24); }
 .mh-mask {
   position: absolute;
   inset: 0;
@@ -195,6 +231,12 @@ export class Hud {
   private topBar: HTMLDivElement | null = null;
   private hintBar: HTMLDivElement | null = null;
   private optionBar: HTMLDivElement | null = null;
+  /** 右上角短暂提示容器 */
+  private toast: HTMLDivElement | null = null;
+  /** toast 自动隐藏的定时器 */
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
+  /** 结算面板里的统计摘要行 */
+  private statsLine: HTMLDivElement | null = null;
   private mask: HTMLDivElement | null = null;
   private panel: HTMLDivElement | null = null;
 
@@ -245,18 +287,48 @@ export class Hud {
     const panel = el('div', 'mh-panel');
     mask.appendChild(panel);
 
+    // 统计摘要（显示在顶部状态栏下方）
+    const statsLine = el('div', 'mh-stats');
+    statsLine.style.position = 'absolute';
+    statsLine.style.top = '40px';
+    statsLine.style.left = '50%';
+    statsLine.style.transform = 'translateX(-50%)';
+    statsLine.style.padding = '2px 10px';
+    statsLine.style.fontSize = '12px';
+    statsLine.style.color = '#c9a227';
+    statsLine.style.whiteSpace = 'nowrap';
+    statsLine.style.background = 'rgba(4, 16, 13, 0.7)';
+    statsLine.style.border = '1px solid rgba(201, 162, 39, 0.4)';
+    statsLine.style.borderRadius = '6px';
+    statsLine.style.display = 'none';
+
+    // 短暂提示（toast）：右上角，不覆盖底部提示区，也不挡手牌与操作按钮
+    const toast = el('div', 'mh-toast');
+    toast.style.position = 'absolute';
+    toast.style.top = '8px';
+    toast.style.right = '8px';
+    toast.style.zIndex = '30';
+    toast.style.pointerEvents = 'none';
+
     layer.appendChild(top);
+    layer.appendChild(statsLine);
     layer.appendChild(opts);
     layer.appendChild(hint);
     layer.appendChild(mask);
     root.appendChild(layer);
 
+    // toast 直接挂在 HUD 根节点上：z-index 高于设置/说明等覆盖层，
+    // 保证设置面板打开时也能看清「音效已关」这类反馈。
+    root.appendChild(toast);
+
     this.layer = layer;
     this.topBar = top;
     this.hintBar = hint;
     this.optionBar = opts;
+    this.statsLine = statsLine;
     this.mask = mask;
     this.panel = panel;
+    this.toast = toast;
   }
 
   /** 更新顶部状态栏：当前回合玩家 / 四家分数与番数 / 剩余牌墙 / 圈风 */
@@ -297,6 +369,57 @@ export class Hud {
     this.hintBar.style.display = text ? 'block' : 'none';
   }
 
+  /**
+   * 短暂提示（toast）：在右上角弹出一条反馈，到期自动隐藏。
+   *
+   * 与 `setHint` 是两条独立通道：**不会覆盖底部提示区**的内容，
+   * 所以切换设置（音效 / 动画 / 规则档）时用它来提示，既不丢失
+   * 「已听牌…可以敲」这类关键提示，也不会挡住手牌和操作按钮。
+   *
+   * @param text 提示文字（空字符串等于立即收起 toast）
+   * @param ms   显示时长，默认 1600 毫秒
+   */
+  showToast(text: string, ms?: number): void {
+    const toast = this.toast;
+    if (!toast) return; // 没有可见容器（例如非浏览器环境）时静默忽略
+
+    const msg = typeof text === 'string' ? text : '';
+
+    // 新的 toast 会顶掉上一个未结束的提示
+    this.clearToastTimer();
+
+    toast.textContent = msg;
+
+    if (!msg) {
+      toast.classList.remove('mh-show');
+      return;
+    }
+
+    toast.classList.add('mh-show');
+
+    const duration =
+      typeof ms === 'number' && Number.isFinite(ms) && ms > 0 ? Math.trunc(ms) : TOAST_DEFAULT_MS;
+    this.toastTimer = setTimeout(() => {
+      this.toastTimer = null;
+      const node = this.toast;
+      if (node) node.classList.remove('mh-show');
+    }, duration);
+  }
+
+  /** 清掉 toast 的自动隐藏定时器 */
+  private clearToastTimer(): void {
+    if (this.toastTimer === null) return;
+    clearTimeout(this.toastTimer);
+    this.toastTimer = null;
+  }
+
+  /** 更新统计摘要行（空字符串则隐藏） */
+  setStatsLine(text: string): void {
+    if (!this.statsLine) return;
+    this.statsLine.textContent = typeof text === 'string' ? text : '';
+    this.statsLine.style.display = text ? 'block' : 'none';
+  }
+
   /** 显示操作条（吃/碰/杠/胡/过），支持多选吃（调用方传多个「吃 1」「吃 2」选项） */
   showOptions(options: HudOption[]): void {
     const bar = this.optionBar;
@@ -310,7 +433,7 @@ export class Hud {
     list.forEach((opt, i) => {
       const btn = el('button', 'mh-opt mh-kind-' + String(opt?.kind ?? ''));
       btn.type = 'button';
-      if (i < 3) {
+      if (i < 9) {
         const key = el('span', 'mh-key', String(i + 1));
         btn.appendChild(key);
       }
@@ -336,13 +459,14 @@ export class Hud {
    * @param rows   番型明细
    * @param deltas 四家分数变化（按座位顺序）
    */
-  showResult(rows: HudResultRow[], deltas: number[]): void {
+  showResult(rows: HudResultRow[], deltas: number[], title?: string): void {
     const panel = this.panel;
     if (!panel) return;
     panel.textContent = '';
 
     const list = Array.isArray(rows) ? rows : [];
-    panel.appendChild(el('h2', undefined, list.length > 0 ? '和牌结算' : '本局结算'));
+    const heading = title ?? (list.length > 0 ? '和牌结算' : '本局结算');
+    panel.appendChild(el('h2', undefined, heading));
 
     if (list.length > 0) {
       const table = el('table');
@@ -417,13 +541,16 @@ export class Hud {
   destroy(): void {
     this.optionCbs = [];
     this.nextCbs = [];
+    this.clearToastTimer();
     if (this.layer && this.layer.parentNode) this.layer.parentNode.removeChild(this.layer);
+    if (this.toast && this.toast.parentNode) this.toast.parentNode.removeChild(this.toast);
     this.layer = null;
     this.topBar = null;
     this.hintBar = null;
     this.optionBar = null;
     this.mask = null;
     this.panel = null;
+    this.toast = null;
   }
 
   private chip(label: string, value: string, extra?: string): HTMLSpanElement {

@@ -52,6 +52,8 @@ export class Game {
     }
     st.pendingDiscard = undefined;
     st.afterKan = false;
+    // 流局标记必须每局重置（否则上一局的流局会带进下一局）
+    st.exhaustive = false;
     st.lastDrawTile = undefined;
     st.robKanCandidate = undefined;
     st.calls = new Map();
@@ -252,6 +254,9 @@ export class Game {
     const t = drawTile(st, seat);
     if (!t) {
       st.phase = 'roundEnd';
+      // 流局（荒庄）：本局不计分，庄家连庄
+      st.exhaustive = true;
+      st.dealerRepeat = true;
       logEvent(st, 'wall_exhausted', { message: '牌墙摸完，流局' });
       this.emit();
       return;

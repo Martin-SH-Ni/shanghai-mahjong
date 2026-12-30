@@ -86,6 +86,8 @@ export interface GameState {
   seed?: number;
   /** 敲牌窗口：摸牌前、轮到的玩家可选择宣告敲牌 */
   knockWindow?: boolean;
+  /** 本局是否为流局（牌墙摸完） */
+  exhaustive?: boolean;
 }
 
 export function createGame(rules: RuleSet = DEFAULT_RULES, seed?: number): GameState {
@@ -117,6 +119,7 @@ export function createGame(rules: RuleSet = DEFAULT_RULES, seed?: number): GameS
     roundNumber: 1,
     dealerRepeat: false,
     afterKan: false,
+    exhaustive: false,
     seed,
   };
   return state;

@@ -11,12 +11,16 @@
 import { Game, type RoundResult } from './game/engine';
 import type { Action, GameState } from './game/state';
 import { chooseCall, chooseDiscard } from './ai/discard';
+import { readyWaits } from './game/actions';
 import { DEFAULT_RULES, YAKU_NAMES } from './rules/ruleset';
 import { Renderer } from './render/index';
 import { canvasCssSize, knockAnimActive, layoutHand, type HandUi } from './render/hand';
 import { Hud, type HudOption, type HudResultRow } from './ui/hud';
 import { InputController, type InputHandlers } from './ui/input';
 import { Sound } from './audio/sound';
+import { SettingsPanel, loadSettings, findPreset } from './ui/settings';
+import { loadStats, saveStats, applyRound, statsSummary } from './ui/stats';
+import { HelpPanel } from './ui/help';
 import { SUIT_LABEL, rankOf, suitOf, tileLabel, type Tile } from './tiles/tiles';
 
 /** 人类座位：下方本家 */
@@ -60,10 +64,15 @@ function main(): void {
   const canvas: HTMLCanvasElement = canvasEl;
   const stage: HTMLElement = stageEl;
 
-  const game = new Game(DEFAULT_RULES);
+  // 设置（规则档 / 音效 / 动画）持久化在 localStorage
+  const settings = loadSettings();
+  const startRules = findPreset(settings.rulesId) ?? DEFAULT_RULES;
+
+  const game = new Game(startRules);
   const renderer = new Renderer(canvas);
   const hud = new Hud(stage);
   const sound = new Sound();
+  sound.setEnabled(settings.soundOn);
 
   /** 手牌区交互状态：与渲染层、命中测试共享同一个对象 */
   const handUi: HandUi = {
@@ -230,6 +239,9 @@ function main(): void {
     hud.hideOptions();
   }
 
+  /** 对局统计（持久化到 localStorage） */
+  const stats = loadStats();
+
   /** 人类对「他人打出的牌」可做的响应 */
   function humanCallOptions(calls: Action[]): OptionEntry[] {
     const out: OptionEntry[] = [];
@@ -294,11 +306,33 @@ function main(): void {
       }
       const who = SEAT_NAMES[res.winners[0]] ?? '玩家';
       setHint(`${who}${res.selfDraw ? '自摸' : '和牌'}，${res.totalFan} 番`);
+    } else if (st.exhaustive) {
+      setHint('牌墙摸完，本局流局（荒庄），不计分，庄家连庄');
     } else {
       setHint('本局结束');
     }
 
-    hud.showResult(rows, deltas);
+    // ── 对局统计 ──
+    {
+      const hp = st.players[HUMAN];
+      const humanWin = !!res && res.winners.indexOf(HUMAN) >= 0;
+      const isDraw = !res && !!st.exhaustive;
+      applyRound(stats, {
+        win: humanWin,
+        selfDraw: !!res && res.selfDraw && humanWin,
+        draw: isDraw,
+        deal: !!res && !humanWin,
+        fan: humanWin && res ? res.totalFan : 0,
+        yakuKeys: humanWin && res ? res.yakuNames.slice() : [],
+        knocked: !!hp && !!hp.knocked,
+      });
+      saveStats(stats);
+      hud.setStatsLine(statsSummary(stats));
+    }
+
+    // 流局（牌墙摸完）：结算面板要写明是流局，不计分，庄家连庄
+    const isDraw = !res && !!st.exhaustive;
+    hud.showResult(rows, deltas, isDraw ? '流局（荒庄）' : undefined);
     updateHud();
     scheduleRender();
   }
@@ -481,7 +515,10 @@ function main(): void {
             { label: '不敲', kind: 'pass', action: null },
           ];
           showOptions(opts);
-          setHint('已听牌！可以「敲」锁定手牌（敲后原 13 张不可动，只能打出新摸的牌），或不敲直接摸牌');
+          const hp = st.players[HUMAN];
+          const waits = readyWaits(hp.hand, hp.melds.length);
+          const names = waits.map((t) => tileLabel(t)).join('、');
+          setHint(`已听牌（${waits.length} 张：${names}）！可以「敲」锁定手牌（敲后原 13 张不可动，只能打出新摸的牌），或不敲直接摸牌`);
           updateHud();
           scheduleRender();
           return; // 等待人类选择
@@ -538,6 +575,14 @@ function main(): void {
       setHint(hp.knockDrawnTile !== undefined
         ? '你已敲牌：原 13 张已锁定，只能打出刚摸到的那张牌'
         : '你已敲牌：等待摸牌');
+    } else if (hp && !hp.knocked) {
+      // 听牌提示：告诉玩家听几张、听哪几张、还能不能敲
+      const waits = readyWaits(hp.hand, hp.melds.length);
+      if (waits.length > 0) {
+        const names = waits.map((t) => tileLabel(t)).join('、');
+        const canKnock = game.legalCalls(HUMAN).some((a) => (a as { type: string }).type === 'knock');
+        setHint(`听牌 ${waits.length} 张：${names}${canKnock ? '（可敲）' : ''}`);
+      }
     }
     updateHud();
     syncDrawnTile(state());
@@ -602,6 +647,54 @@ function main(): void {
     updateHud();
     scheduleRender();
   }
+
+  // ───────────────────────── 设置面板 ─────────────────────────
+
+  /** 设置面板：规则档 / 音效 / 敲牌立牌动画 */
+  const settingsPanel = new SettingsPanel(stage, settings, {
+    onRules(rules): void {
+      // 规则档立即生效（分数、番型、结算都读 state.rules）
+      game.state.rules = rules;
+      // 用 toast 而不是 setHint：避免覆盖当前游戏的关键提示（听牌/可敲信息）
+      hud.showToast(`已切换到「${rules.name}」`);
+      updateHud();
+    },
+    onSound(on: boolean): void {
+      sound.setEnabled(on);
+      hud.showToast(on ? '音效已开' : '音效已关');
+      updateHud();
+    },
+    onAnim(on: boolean): void {
+      // 关闭动画：把已敲牌玩家的 knockAt 清空，敲牌立牌立即到最终姿态，不再播放过渡
+      for (const p of game.state.players) {
+        if (p.knocked) p.knockAt = undefined;
+      }
+      hud.showToast(on ? '敲牌立牌动画已开' : '敲牌立牌动画已关');
+      updateHud();
+      scheduleRender();
+    },
+  });
+
+  /** 规则说明面板 */
+  const helpPanel = new HelpPanel(stage);
+
+  /** 打开规则说明的快捷键：H 键 */
+  window.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'h' || e.key === 'H') {
+      e.preventDefault();
+      helpPanel.toggle();
+    }
+  });
+
+  /** 打开设置面板的快捷键：Esc 之外用 `S` 键 */
+  window.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 's' || e.key === 'S') {
+      e.preventDefault();
+      settingsPanel.toggle();
+    }
+  });
 
   const handlers: InputHandlers = {
     onTileClick(index: number): void {

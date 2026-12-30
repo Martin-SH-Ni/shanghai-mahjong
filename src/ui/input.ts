@@ -26,7 +26,7 @@ export interface InputHandlers {
   onConfirm(): void;
 }
 
-const OPTION_KEYS = ['1', '2', '3'];
+const OPTION_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
 export class InputController {
   private readonly canvas: HTMLCanvasElement;
@@ -37,7 +37,11 @@ export class InputController {
   private destroyed = false;
 
   private readonly onCanvasClick: (e: MouseEvent) => void;
+  private readonly onCanvasPointerDown: (e: PointerEvent) => void;
   private readonly onWindowKeyDown: (e: KeyboardEvent) => void;
+
+  /** 最近一次 pointerdown 处理的时刻（用于抑制紧随其后的 click 重复触发） */
+  private lastPointerAt = 0;
 
   /**
    * @param canvas  画布（用于命中测试与事件源）
@@ -57,8 +61,23 @@ export class InputController {
     this.state = state ?? null;
 
     this.onCanvasClick = (e: MouseEvent) => {
+      // pointerdown 已经处理过这次点击（移动端会同时触发 pointerdown + click），跳过避免重复
+      if (Date.now() - this.lastPointerAt < 700) return;
       const idx = this.hitTestAt(e.clientX, e.clientY);
       if (idx >= 0) this.handlers.onTileClick(idx);
+    };
+
+    // 指针按下即响应（鼠标 / 触摸 / 触控笔统一）：移动端没有 300ms 点击延迟
+    this.onCanvasPointerDown = (e: PointerEvent) => {
+      // 只处理主键按下；避免右键/多指同时触发
+      if (e.button !== undefined && e.button !== 0) return;
+      if (e.isPrimary === false) return;
+      const idx = this.hitTestAt(e.clientX, e.clientY);
+      if (idx >= 0) {
+        e.preventDefault();
+        this.lastPointerAt = Date.now();
+        this.handlers.onTileClick(idx);
+      }
     };
 
     this.onWindowKeyDown = (e: KeyboardEvent) => {
@@ -83,10 +102,12 @@ export class InputController {
       if (opt >= 0) {
         e.preventDefault();
         this.handlers.onOption(opt);
+        return;
       }
     };
 
     if (typeof canvas?.addEventListener === 'function') {
+      canvas.addEventListener('pointerdown', this.onCanvasPointerDown);
       canvas.addEventListener('click', this.onCanvasClick);
     }
     if (typeof window !== 'undefined') {
@@ -144,6 +165,7 @@ export class InputController {
     if (this.destroyed) return;
     this.destroyed = true;
     if (typeof this.canvas?.removeEventListener === 'function') {
+      this.canvas.removeEventListener('pointerdown', this.onCanvasPointerDown);
       this.canvas.removeEventListener('click', this.onCanvasClick);
     }
     if (typeof window !== 'undefined') {
