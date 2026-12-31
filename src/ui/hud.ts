@@ -106,40 +106,62 @@ const CSS = `
   transform: translateX(-50%);
   display: none;
   align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  background: rgba(4, 16, 13, 0.62);
-  border: 1px solid rgba(201, 162, 39, 0.35);
-  border-radius: 8px;
+  gap: 10px;
+  padding: 8px 14px;
+  background: rgba(10, 26, 22, 0.94);
+  border: 1.5px solid #f0c040;
+  border-radius: 10px;
+  box-shadow: 0 0 0 2px rgba(240, 192, 64, 0.55), 0 6px 22px rgba(0, 0, 0, 0.65);
 }
 .mh-opts.mh-show { display: flex; }
 .mh-opt {
   pointer-events: auto;
   cursor: pointer;
-  min-width: 54px;
-  padding: 7px 12px;
-  font-size: 14px;
+  min-width: 74px;
+  padding: 10px 18px;
+  font-size: 20px;
+  font-weight: 700;
   font-family: inherit;
   color: #f7f2e2;
   background: rgba(4, 16, 13, 0.9);
   border: 1px solid #f0c040;
-  border-radius: 6px;
+  border-radius: 8px;
+  transition: transform .08s ease, background .12s ease;
 }
-.mh-opt:hover { background: rgba(240, 192, 64, 0.24); }
-.mh-opt.mh-kind-hu { border-color: #ff7a4d; color: #ffd0b8; }
-.mh-opt.mh-kind-pass { border-color: rgba(255, 255, 255, 0.4); color: #d8d8d8; }
+.mh-opt:hover { background: rgba(240, 192, 64, 0.35); transform: translateY(-1px); }
+@keyframes mh-hu-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(240, 192, 64, 0.85); }
+  50% { box-shadow: 0 0 0 8px rgba(240, 192, 64, 0); }
+}
+.mh-opt.mh-kind-hu {
+  background: #f0c040;
+  color: #0d2b23;
+  border-color: #fff2c0;
+  font-size: 22px;
+  animation: mh-hu-pulse 1.1s ease-out infinite;
+}
+.mh-opt.mh-kind-pass {
+  background: rgba(255, 255, 255, 0.08);
+  color: #d8d8d8;
+  border-color: rgba(255, 255, 255, 0.35);
+}
 .mh-opt .mh-key {
   display: inline-block;
   min-width: 13px;
   margin-right: 5px;
   padding: 0 3px;
-  font-size: 11px;
+  font-size: 13px;
   text-align: center;
   color: #0d2b23;
   background: #f0c040;
   border-radius: 3px;
 }
-.mh-opt.mh-kind-knock { border-color: #7fe0a0; color: #c9ffd8; }
+.mh-opt.mh-kind-knock {
+  background: #7fe0a0;
+  color: #06321c;
+  border-color: #d9ffe8;
+  font-weight: 700;
+}
 .mh-opt.mh-kind-knock:hover { background: rgba(127, 224, 160, 0.24); }
 .mh-mask {
   position: absolute;

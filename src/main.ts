@@ -387,7 +387,6 @@ function main(): void {
     st.pendingDiscard = undefined;
     st.phase = 'draw';
     st.turn = next;
-    game.drawFor(next);
   }
 
   /** AI 响应他人的弃牌；返回 true 表示已经做出响应 */
