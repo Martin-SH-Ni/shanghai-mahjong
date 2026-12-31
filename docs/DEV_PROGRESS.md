@@ -16,6 +16,10 @@
       点击命中 100%，AI 自动出牌正常，和牌结算面板正常
 - [x] 阶段7：交付物（README.md + run.sh + package.json scripts）+ 顶部 HUD 压牌修复 —— **全部完成**
 - [x] 阶段8：回测统计 —— 修复 nextRound 牌墙重复/敲牌状态残留 + `scripts/backtest.ts` + 5 项回归测试（commit `ed53482`）
+- [x] 阶段9-17：打包交付（单文件 HTML / macOS .app / GitHub Release v1.2–v1.5）+ 牌面美术重做
+      + 敲牌语义重做 + v1.4 产品化（设置/帮助/统计/快捷键/移动端）+ v1.5 敲牌窗口修复
+- [x] 阶段18：微信小程序 demo（`miniprogram/`，Canvas 2D 复用引擎+渲染，WXML 覆盖层），
+      commit `1094fde` 已推送；demo 包已邮件发到 139 邮箱
 
 ## 阶段8 已完成清单（commit `ed53482`）
 
