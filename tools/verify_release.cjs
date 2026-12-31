@@ -33,6 +33,7 @@ const OUT = '/home/agentuser/projects/shanghai-mahjong/tools/knock_shots';
     st.phase = 'draw';
     st.turn = 0;
     st.wall[st.wallIndex] = 'p5';
+    g.emit(); // 状态被测试强制改动后必须 emit，否则选项条不刷新
     return { calls: g.legalCalls(0).map((a) => a.type) };
   });
   console.log('构造后 legalCalls:', JSON.stringify(setup));
