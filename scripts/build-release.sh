@@ -30,8 +30,8 @@ cat > "release/上海敲麻.app/Contents/Info.plist" <<'PLIST'
   <key>CFBundleName</key><string>上海敲麻</string>
   <key>CFBundleDisplayName</key><string>上海敲麻</string>
   <key>CFBundleIdentifier</key><string>com.local.shanghai-mahjong</string>
-  <key>CFBundleVersion</key><string>1.4.0</string>
-  <key>CFBundleShortVersionString</key><string>1.4.0</string>
+  <key>CFBundleVersion</key><string>1.5.0</string>
+  <key>CFBundleShortVersionString</key><string>1.5.0</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleSignature</key><string>????</string>
   <key>CFBundleExecutable</key><string>上海敲麻</string>
