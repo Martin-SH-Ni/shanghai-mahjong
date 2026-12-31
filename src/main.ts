@@ -807,7 +807,8 @@ function main(): void {
       const hand = st.players[HUMAN]?.hand ?? [];
       const { w, h } = canvasCssSize(canvas);
       // 传入 hand：摸牌会被拆出来单独排在右侧，所以这里能拿到摸牌自己的位置
-      const rect = layoutHand(handUi, hand.length, w, h, hand)[i];
+      const rects = layoutHand(handUi, hand.length, w, h, hand);
+      const rect = rects.find((r) => r.handIndex === i);
       if (!rect) return null;
       const box = canvas.getBoundingClientRect();
       return { x: box.left + rect.x + rect.w / 2, y: box.top + rect.y + rect.h / 2 };
