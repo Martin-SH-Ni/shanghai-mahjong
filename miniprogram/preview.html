@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>mp preview</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #0d2b23; overflow: hidden; }
+  #stage { position: relative; width: 100vw; height: 100vh; }
+  #overlay { position: absolute; left: 0; top: 0; transform-origin: left top; width: 1280px; height: 800px; }
+  #game { width: 100vw; height: 100vh; display: block; }
+  /* 覆盖层：手工复刻 index.wxss（用于视觉验收） */
+  .statusbar { position: absolute; left: 0; top: 0; width: 1280px; box-sizing: border-box;
+    padding: 12px 16px 8px; background: linear-gradient(180deg, rgba(4,16,13,.86), rgba(4,16,13,0)); pointer-events: none; }
+  .status-row { display: flex; align-items: center; justify-content: center; font-size: 14px; color: #d8d2bd; }
+  .stat-label { color: #9a957f; }
+  .stat-value { color: #f0d68a; font-weight: 600; margin: 0 4px; }
+  .stat-sep { color: #6f6a58; margin: 0 8px; }
+  .seats { display: flex; justify-content: center; margin-top: 6px; }
+  .seat { display: flex; align-items: center; margin: 0 14px; font-size: 14px; }
+  .seat-name { color: #b9b3a0; }
+  .seat-turn { color: #f0c040; font-weight: 700; }
+  .seat-score { color: #e8e2ce; margin-left: 6px; font-weight: 600; }
+  .hintbar { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); max-width: 1100px;
+    padding: 4px 14px; background: rgba(4,16,13,.86); border-radius: 8px; pointer-events: none;
+    overflow: hidden; white-space: nowrap; }
+  .hint-text { font-size: 20px; color: #f0c040; }
+  .optbar { position: absolute; left: 50%; bottom: 212px; transform: translateX(-50%); display: flex; align-items: center;
+    padding: 12px 20px; background: rgba(10,26,22,.94); border: 2px solid #f0c040; border-radius: 14px;
+    box-shadow: 0 0 0 3px rgba(240,192,64,.5), 0 8px 26px rgba(0,0,0,.65); }
+  .opt { display: flex; align-items: center; padding: 14px 26px; margin: 0 8px; background: rgba(24,44,38,.95);
+    border: 2px solid rgba(240,192,64,.6); border-radius: 10px; }
+  .opt-key { width: 34px; height: 34px; line-height: 34px; text-align: center; font-size: 14px; color: #0d2b23;
+    background: #f0c040; border-radius: 6px; margin-right: 10px; font-weight: 700; }
+  .opt-label { font-size: 20px; color: #f7f2e2; font-weight: 700; }
+  .opt-hu { background: #f0c040; border-color: #ffe89a; box-shadow: 0 0 14px rgba(240,192,64,.85); }
+  .opt-hu .opt-label { color: #0d2b23; font-size: 24px; }
+  .opt-hu .opt-key { background: #0d2b23; color: #f0c040; }
+  .opt-pass { background: rgba(46,46,46,.9); border-color: rgba(180,180,180,.45); }
+  .opt-pass .opt-label { color: #d8d8d8; }
+  .mask { position: absolute; left: 0; top: 0; width: 1280px; height: 800px; background: rgba(0,0,0,.62); display: flex; align-items: center; justify-content: center; }
+  .panel { width: 420px; padding: 28px 24px 22px; background: #12261f; border: 2px solid #f0c040; border-radius: 18px; }
+  .panel-title { text-align: center; font-size: 20px; color: #f0d68a; font-weight: 700; margin-bottom: 14px; }
+  .panel-fan { display: flex; align-items: baseline; justify-content: center; margin-bottom: 16px; }
+  .panel-fan-num { font-size: 32px; color: #f0c040; font-weight: 700; }
+  .panel-fan-unit { font-size: 14px; color: #b9b3a0; margin-left: 6px; }
+  .panel-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid rgba(240,192,64,.18); font-size: 15px; }
+  .panel-row-name { color: #d8d2bd; }
+  .panel-row-fan { color: #9fd4b0; }
+  .panel-deltas { display: flex; justify-content: space-around; margin: 18px 0 20px; }
+  .panel-delta { display: flex; flex-direction: column; align-items: center; }
+  .panel-delta-name { font-size: 13px; color: #9a957f; }
+  .panel-delta-val { font-size: 20px; font-weight: 700; }
+  .delta-pos { color: #7fe0a0; }
+  .delta-neg { color: #ff8a70; }
+  .next-btn { padding: 18px 0; background: #f0c040; border-radius: 12px; text-align: center; }
+  .next-text { font-size: 18px; color: #0d2b23; font-weight: 700; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game"></canvas>
+  <div id="overlay"></div>
+</div>
+<script>
+// ───────── wx 运行时 shim ─────────
+const canvasEl = document.getElementById('game');
+
+window.wx = {
+  getSystemInfoSync: () => ({ windowWidth: window.innerWidth, windowHeight: window.innerHeight, pixelRatio: window.devicePixelRatio || 1 }),
+  createSelectorQuery: () => ({
+    in: () => ({
+      select: () => ({
+        fields: () => ({
+          exec: (cb) => cb([{ node: canvasEl, width: window.innerWidth, height: window.innerHeight }]),
+        }),
+      }),
+    }),
+  }),
+};
+
+// ───────── 捕获 Page 定义 ─────────
+window.__pageDef = null;
+window.Page = (def) => { window.__pageDef = def; };
+
+// 页面用 require 引 engine；这里给个全局 require 指向预加载的模块
+</script>
+<script>
+// engine.js / index.js 都是 CJS 形态（module.exports + require），在浏览器里给它们 shim
+window.module = { exports: {} };
+window.exports = window.module.exports;
+</script>
+<script src="./libs/engine.js"></script>
+<script>
+window.__engineModule = window.module.exports;
+window.module = { exports: {} };
+window.require = function (p) {
+  if (/engine\.js$/.test(p)) return window.__engineModule;
+  throw new Error('preview: 未支持的 require: ' + p);
+};
+</script>
+<script src="./preview_index.js"></script>
+<script>
+(function () {
+  const def = window.__pageDef;
+  const page = Object.assign({}, def);
+  page.data = JSON.parse(JSON.stringify(def.data));
+  page.setData = function (patch) {
+    for (const k in patch) {
+      const v = patch[k];
+      if (Array.isArray(v)) page.data[k] = v;
+      else if (v && typeof v === 'object') page.data[k] = Object.assign({}, page.data[k], v);
+      else page.data[k] = v;
+    }
+    renderOverlay();
+  };
+  window.__page = page;
+  window.__E = window.__engineModule;
+  page.boot();
+
+  // 渲染覆盖层（把 data 里的 options/hint/status/result 画成 DOM）
+  function esc(s) { return String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
+  function renderOverlay() {
+    const d = page.data;
+    const el = document.getElementById('overlay');
+    let h = '';
+    h += '<div class="statusbar"><div class="status-row">'
+      + '<span class="stat-label">当前</span><span class="stat-value">' + esc(d.turnName) + '</span>'
+      + '<span class="stat-sep">·</span><span class="stat-label">圈风</span><span class="stat-value">' + esc(d.wind) + '</span>'
+      + '<span class="stat-sep">·</span><span class="stat-label">余牌</span><span class="stat-value">' + d.wallLeft + '</span>'
+      + '<span class="stat-sep">·</span><span class="stat-value">' + esc(d.roundText) + '</span>'
+      + '</div><div class="seats">';
+    (d.seats || []).forEach((s) => {
+      h += '<div class="seat"><span class="seat-name ' + (s.isTurn ? 'seat-turn' : '') + '">' + esc(s.name) + '</span>'
+        + '<span class="seat-score">' + (s.score >= 0 ? '+' : '') + s.score + '</span></div>';
+    });
+    h += '</div></div>';
+    if (d.hint) h += '<div class="hintbar"><span class="hint-text">' + esc(d.hint) + '</span></div>';
+    if (d.options && d.options.length) {
+      h += '<div class="optbar">';
+      d.options.forEach((o, i) => {
+        h += '<div class="opt opt-' + esc(o.kind) + '"><span class="opt-key">' + (i + 1) + '</span>'
+          + '<span class="opt-label">' + esc(o.label) + '</span></div>';
+      });
+      h += '</div>';
+    }
+    if (d.result) {
+      h += '<div class="mask"><div class="panel"><div class="panel-title">'
+        + (d.result.isDraw ? '流局（荒庄）' : '和牌结算') + '</div>';
+      if (!d.result.isDraw) h += '<div class="panel-fan"><span class="panel-fan-num">' + d.result.fan + '</span><span class="panel-fan-unit">番</span></div>';
+      (d.result.rows || []).forEach((r) => {
+        h += '<div class="panel-row"><span class="panel-row-name">' + esc(r.name) + '</span><span class="panel-row-fan">' + r.fan + '</span></div>';
+      });
+      h += '<div class="panel-deltas">';
+      (d.seats || []).forEach((s, i) => {
+        const dv = d.result.deltas[i];
+        h += '<div class="panel-delta"><span class="panel-delta-name">' + esc(s.name) + '</span>'
+          + '<span class="panel-delta-val ' + (dv >= 0 ? 'delta-pos' : 'delta-neg') + '">' + (dv >= 0 ? '+' : '') + dv + '</span></div>';
+      });
+      h += '</div><div class="next-btn"><span class="next-text">下一局</span></div></div></div>';
+    }
+    el.innerHTML = h;
+  }
+
+  renderOverlay();
+  window.__renderOverlay = renderOverlay;
+  // 让 overlay 跟随页面 HUD 的缩放与偏移
+  const ov = document.getElementById('overlay');
+  ov.style.transform = 'scale(' + page.data.scale + ')';
+  ov.style.left = page.data.offX + 'px';
+  ov.style.top = page.data.offY + 'px';
+})();
+</script>
+</body>
+</html>

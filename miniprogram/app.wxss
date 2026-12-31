@@ -1,0 +1,5 @@
+page {
+  background: #0d2b23;
+  height: 100%;
+  overflow: hidden;
+}

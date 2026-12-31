@@ -1,0 +1,9 @@
+{
+  "desc": "上海敲麻",
+  "rules": [
+    {
+      "action": "allow",
+      "page": "*"
+    }
+  ]
+}

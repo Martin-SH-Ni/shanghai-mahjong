@@ -1,0 +1,19 @@
+{
+  "appid": "touristappid",
+  "projectname": "shanghai-mahjong-mp",
+  "compileType": "miniprogram",
+  "miniprogramRoot": "./",
+  "description": "上海敲麻 微信小程序版",
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "enhance": true,
+    "minified": false,
+    "postcss": true,
+    "newFeature": true,
+    "nodeModules": false,
+    "babelSetting": { "ignore": [], "disablePlugins": [], "outputPath": "" }
+  },
+  "libVersion": "3.3.5",
+  "condition": {}
+}

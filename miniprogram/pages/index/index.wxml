@@ -1,0 +1,79 @@
+<view class="page">
+  <!-- 牌桌：全部 Canvas 绘制（含本家手牌） -->
+  <canvas
+    id="game"
+    type="2d"
+    class="canvas"
+    bindtouchstart="onCanvasTap"
+  ></canvas>
+
+  <!-- HUD 覆盖层：固定 1280x800 设计尺寸 + 整体缩放 -->
+  <view class="hud" style="transform: scale({{scale}}); left: {{offX}}px; top: {{offY}}px;">
+  <!-- 顶部状态栏 -->
+  <view class="statusbar">
+    <view class="status-row">
+      <text class="stat-label">当前</text>
+      <text class="stat-value">{{turnName}}</text>
+      <text class="stat-sep">·</text>
+      <text class="stat-label">圈风</text>
+      <text class="stat-value">{{wind}}</text>
+      <text class="stat-sep">·</text>
+      <text class="stat-label">余牌</text>
+      <text class="stat-value">{{wallLeft}}</text>
+      <text class="stat-sep">·</text>
+      <text class="stat-value">{{roundText}}</text>
+    </view>
+    <view class="seats">
+      <view class="seat" wx:for="{{seats}}" wx:key="name">
+        <text class="seat-name {{item.isTurn ? 'seat-turn' : ''}}">{{item.name}}</text>
+        <text class="seat-score">{{item.score >= 0 ? '+' : ''}}{{item.score}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 底部提示条 -->
+  <view class="hintbar" wx:if="{{hint}}">
+    <text class="hint-text">{{hint}}</text>
+  </view>
+
+  <!-- 操作条（吃/碰/杠/胡/敲/过） -->
+  <view class="optbar" wx:if="{{options.length > 0}}">
+    <view
+      class="opt opt-{{item.kind}}"
+      wx:for="{{options}}"
+      wx:key="label"
+      data-index="{{index}}"
+      bindtap="onOptionTap"
+    >
+      <text class="opt-key">{{index + 1}}</text>
+      <text class="opt-label">{{item.label}}</text>
+    </view>
+  </view>
+
+  <!-- 结算面板 -->
+  <view class="mask" wx:if="{{result}}">
+    <view class="panel">
+      <view class="panel-title">{{result.isDraw ? '流局（荒庄）' : '和牌结算'}}</view>
+      <view class="panel-fan" wx:if="{{!result.isDraw}}">
+        <text class="panel-fan-num">{{result.fan}}</text>
+        <text class="panel-fan-unit">番</text>
+      </view>
+      <view class="panel-rows" wx:if="{{result.rows.length > 0}}">
+        <view class="panel-row" wx:for="{{result.rows}}" wx:key="name">
+          <text class="panel-row-name">{{item.name}}</text>
+          <text class="panel-row-fan">{{item.fan}}</text>
+        </view>
+      </view>
+      <view class="panel-deltas">
+        <view class="panel-delta" wx:for="{{seats}}" wx:key="name">
+          <text class="panel-delta-name">{{item.name}}</text>
+          <text class="panel-delta-val {{result.deltas[index] >= 0 ? 'delta-pos' : 'delta-neg'}}">{{result.deltas[index] >= 0 ? '+' : ''}}{{result.deltas[index]}}</text>
+        </view>
+      </view>
+      <view class="next-btn" bindtap="onNextRound">
+        <text class="next-text">下一局</text>
+      </view>
+    </view>
+  </view>
+  </view>
+</view>

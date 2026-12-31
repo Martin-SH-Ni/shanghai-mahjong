@@ -206,6 +206,13 @@ export function knockAnimActive(state: GameState, humanSeat: number, now?: numbe
   return cur - knockAt < KNOCK_ANIM_MS;
 }
 
+let cssSizeOverride: { w: number; h: number } | null = null;
+
+/** 小程序端注入真实 CSS 尺寸（浏览器端不调用，逻辑不受影响） */
+export function setCanvasCssSizeOverride(w: number, h: number): void {
+  cssSizeOverride = w > 0 && h > 0 ? { w, h } : null;
+}
+
 function getCanvas(ctx: CanvasRenderingContext2D): HTMLCanvasElement | null {
   const c = (ctx as unknown as { canvas?: HTMLCanvasElement }).canvas;
   return c ?? null;
@@ -220,6 +227,7 @@ export function canvasCssSize(
   fallbackW: number = BASE_W,
   fallbackH: number = 800,
 ): { w: number; h: number } {
+  if (cssSizeOverride) return { w: cssSizeOverride.w, h: cssSizeOverride.h };
   if (!canvas) return { w: fallbackW, h: fallbackH };
   try {
     const rect = typeof canvas.getBoundingClientRect === 'function' ? canvas.getBoundingClientRect() : null;

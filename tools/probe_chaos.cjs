@@ -53,7 +53,7 @@ const ROUNDS = Number(process.argv[3] || 10);
         await page.waitForTimeout(90);
         continue;
       }
-      if (s.phase === 'discard' && s.turn === 0 && s.hint !== '') {
+      if (s.phase === 'discard' && s.turn === 0) {
         const pick = await page.evaluate(() => {
           const M = window.__mahjong, g = M.game, st = g.state, p0 = st.players[0];
           const legal = g.legalDiscards(0);

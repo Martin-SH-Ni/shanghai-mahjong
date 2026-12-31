@@ -1,0 +1,13 @@
+{
+  "pages": [
+    "pages/index/index"
+  ],
+  "window": {
+    "navigationStyle": "custom",
+    "backgroundColor": "#0d2b23",
+    "backgroundTextStyle": "light",
+    "navigationBarTitleText": "上海敲麻"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}
